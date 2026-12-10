@@ -29,8 +29,12 @@ export function swipeDirection(dx: number, dy: number): Direction | null {
   return dy > 0 ? 'down' : 'up'
 }
 
+function onButton(e: KeyboardEvent): boolean {
+  return e.target instanceof Element && e.target.closest('button') !== null
+}
+
 function startsOnControls(e: TouchEvent): boolean {
-  return e.target instanceof Element && e.target.closest('.controls') !== null
+  return e.target instanceof Element && e.target.closest('.controls, .settings') !== null
 }
 
 export function bindInput(canvas: HTMLCanvasElement, handlers: InputHandlers): void {
@@ -40,7 +44,7 @@ export function bindInput(canvas: HTMLCanvasElement, handlers: InputHandlers): v
     const d = KEY_DIRECTIONS[e.code]
     if (d) handlers.direction(d)
     else if (PAUSE_KEYS.has(e.code)) handlers.pause()
-    else if (CONFIRM_KEYS.has(e.code)) handlers.confirm()
+    else if (CONFIRM_KEYS.has(e.code) && !onButton(e)) handlers.confirm()
     else return
     e.preventDefault()
   })

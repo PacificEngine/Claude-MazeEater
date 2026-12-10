@@ -38,12 +38,12 @@
         right: calc(var(--tile) * 0.5);
         bottom: calc(var(--tile) * 0.25);
         display: flex;
-        gap: calc(var(--tile) * 0.5);
+        gap: calc(var(--tile) * 0.3);
       }
       .controls button {
         height: max(44px, calc(var(--tile) * 2));
-        min-width: calc(var(--tile) * 3.6);
-        padding: 0 calc(var(--tile) * 0.5);
+        min-width: calc(var(--tile) * 3);
+        padding: 0 calc(var(--tile) * 0.25);
         font: bold max(11px, calc(var(--tile) * 0.6)) "Courier New", ui-monospace, Menlo, Consolas, monospace;
         letter-spacing: 0.08em;
         color: #21f6ff;
@@ -69,6 +69,139 @@
       .controls button[hidden] {
         display: none;
       }
+      .controls #settings-open {
+        min-width: max(44px, calc(var(--tile) * 2));
+        padding: 0;
+        font-size: max(20px, calc(var(--tile) * 1.1));
+        letter-spacing: 0;
+      }
+      @media (max-width: 359px) {
+        .controls {
+          gap: 3px;
+        }
+        .controls button {
+          padding: 0 2px;
+          letter-spacing: 0;
+        }
+      }
+      .settings {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: rgba(7, 3, 26, 0.6);
+        font-family: "Courier New", ui-monospace, Menlo, Consolas, monospace;
+      }
+      .settings[hidden] {
+        display: none;
+      }
+      .settings-panel {
+        box-sizing: border-box;
+        width: min(90%, 320px);
+        padding: 20px 24px;
+        background: #0d0626;
+        border: 2px solid #21f6ff;
+        border-radius: 10px;
+        box-shadow: 0 0 12px rgba(33, 246, 255, 0.7), inset 0 0 8px rgba(33, 246, 255, 0.3);
+        color: #ffffff;
+      }
+      .settings h2 {
+        margin: 0 0 18px;
+        text-align: center;
+        font-size: 20px;
+        letter-spacing: 0.1em;
+        color: #21f6ff;
+        text-shadow: 0 0 8px #21f6ff;
+      }
+      .settings h3 {
+        margin: 0 0 8px;
+        font-size: 13px;
+        letter-spacing: 0.1em;
+        color: #ff2bd6;
+        text-shadow: 0 0 6px #ff2bd6;
+      }
+      .settings hr {
+        margin: 14px 0;
+        border: 0;
+        border-top: 1px solid #3a2a66;
+      }
+      .setting {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      .setting-name {
+        font-weight: bold;
+        font-size: 14px;
+      }
+      #sound-label {
+        letter-spacing: 0.08em;
+        color: #c9b8ff;
+      }
+      .setting-hint {
+        display: block;
+        margin-top: 4px;
+        font-size: 11px;
+        color: #8a7fb0;
+      }
+      .switch {
+        flex: none;
+        position: relative;
+        width: 56px;
+        height: 32px;
+        padding: 0;
+        background: #8a7fb0;
+        border: 0;
+        border-radius: 16px;
+        cursor: pointer;
+        touch-action: manipulation;
+        -webkit-tap-highlight-color: transparent;
+      }
+      .switch::after {
+        content: "";
+        position: absolute;
+        top: 5px;
+        left: 5px;
+        width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        background: #07031a;
+        transition: left 0.15s;
+      }
+      .switch[aria-checked='true'] {
+        background: #21f6ff;
+        box-shadow: 0 0 8px rgba(33, 246, 255, 0.7);
+      }
+      #ai-overlay-switch[aria-checked='true'] {
+        background: #ff2bd6;
+        box-shadow: 0 0 8px rgba(255, 43, 214, 0.7);
+      }
+      .switch[aria-checked='true']::after {
+        left: 29px;
+      }
+      .settings-close {
+        display: block;
+        min-width: 120px;
+        height: 44px;
+        margin: 22px auto 0;
+        font: bold 14px "Courier New", ui-monospace, Menlo, Consolas, monospace;
+        letter-spacing: 0.1em;
+        color: #21f6ff;
+        background: transparent;
+        border: 2px solid #21f6ff;
+        border-radius: 8px;
+        box-shadow: 0 0 8px rgba(33, 246, 255, 0.6);
+        text-shadow: 0 0 6px #21f6ff;
+        cursor: pointer;
+        touch-action: manipulation;
+      }
+      .switch:focus-visible,
+      .settings-close:focus-visible {
+        outline: 2px solid #fff6a8;
+        outline-offset: 2px;
+      }
     </style>
   </head>
   <body>
@@ -77,6 +210,34 @@
       <div class="controls">
         <button id="pause" type="button" aria-label="Pause game" hidden>PAUSE</button>
         <button id="mute" type="button" aria-label="Mute sound" aria-pressed="false">SOUND</button>
+        <button id="settings-open" type="button" aria-label="Settings" aria-haspopup="dialog">&#9881;&#xFE0E;</button>
+      </div>
+      <div class="settings" id="settings" role="dialog" aria-modal="true" aria-labelledby="settings-title" hidden>
+        <div class="settings-panel">
+          <h2 id="settings-title">SETTINGS</h2>
+          <div class="setting">
+            <span class="setting-name" id="sound-label">SOUND</span>
+            <button class="switch" id="sound-switch" type="button" role="switch" aria-checked="true" aria-labelledby="sound-label"></button>
+          </div>
+          <hr />
+          <h3>DEBUG</h3>
+          <div class="setting">
+            <div>
+              <span class="setting-name" id="ai-overlay-label">AI overlay</span>
+              <span class="setting-hint" id="ai-overlay-hint">Show each Glitch's target and team role</span>
+            </div>
+            <button
+              class="switch"
+              id="ai-overlay-switch"
+              type="button"
+              role="switch"
+              aria-checked="false"
+              aria-labelledby="ai-overlay-label"
+              aria-describedby="ai-overlay-hint"
+            ></button>
+          </div>
+          <button class="settings-close" id="settings-close" type="button">CLOSE</button>
+        </div>
       </div>
     </main>
     <script type="module" src="/src/main.ts"></script>

@@ -1,8 +1,7 @@
-import { DELTA } from '../core/direction'
 import { DYING_SECONDS, overchargeFlashing, type GameState, type Glitch } from '../core/game'
 import type { Maze } from '../core/maze'
-import type { Actor } from '../core/movement'
-import { drawGlitch, drawSpark, type GlitchLook } from './actors'
+import { drawGlitch, drawSpark, forEachWrapped, type GlitchLook } from './actors'
+import { drawAiOverlay } from './overlay'
 import { COLORS, HUD_TOP_ROWS } from './palette'
 import { drawHud, drawOverlay, drawTitle, type View } from './screens'
 
@@ -129,14 +128,6 @@ function drawScanlines(ctx: CanvasRenderingContext2D, scale: number): void {
   ctx.restore()
 }
 
-function forEachWrapped(maze: Maze, a: Actor, draw: (x: number, y: number) => void): void {
-  const x = a.tile.x + 0.5 + a.progress * DELTA[a.dir].x
-  const y = a.tile.y + 0.5 + a.progress * DELTA[a.dir].y
-  draw(x, y)
-  if (x + 0.5 > maze.width) draw(x - maze.width, y)
-  if (x - 0.5 < 0) draw(x + maze.width, y)
-}
-
 function lookFor(state: GameState, g: Glitch): GlitchLook {
   if (g.mode === 'returning') return 'faint'
   if (g.mode !== 'frightened') return 'solid'
@@ -186,6 +177,9 @@ export function render(ctx: CanvasRenderingContext2D, state: GameState | null, v
   } else {
     drawHud(ctx, state, view, width)
     drawBoard(ctx, state, view.scale)
+    if (view.aiOverlay && state.phase === 'playing' && (view.screen === 'playing' || view.screen === 'paused')) {
+      drawAiOverlay(ctx, state, view.scale)
+    }
     if (view.screen !== 'playing') drawOverlay(ctx, state, view, width)
   }
   drawScanlines(ctx, view.scale)
