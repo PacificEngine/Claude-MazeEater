@@ -1,6 +1,7 @@
 import { DELTA, DIRECTIONS } from '../direction'
-import { isTunnel, isWalkable, type Maze } from '../maze'
+import { isTunnel, type Maze } from '../maze'
 import type { Actor } from '../movement'
+import { adjacencyFor } from './graph'
 
 export type ArrivalTimes = Map<string, number>
 
@@ -21,23 +22,12 @@ function graphFor(maze: Maze): Graph {
   const cached = graphs.get(maze)
   if (cached) return cached
   const tiles = maze.width * maze.height
-  const adjacent = new Int32Array(tiles * 4).fill(-1)
   const tunnel = new Uint8Array(tiles)
   for (let y = 0; y < maze.height; y++) {
-    for (let x = 0; x < maze.width; x++) {
-      const i = y * maze.width + x
-      tunnel[i] = isTunnel(maze, { x, y }) ? 1 : 0
-      DIRECTIONS.forEach((d, h) => {
-        const ny = y + DELTA[d].y
-        const nx = (x + DELTA[d].x + maze.width) % maze.width
-        if (ny >= 0 && ny < maze.height && isWalkable(maze, { x: nx, y: ny }, { throughDoor: false })) {
-          adjacent[i * 4 + h] = ny * maze.width + nx
-        }
-      })
-    }
+    for (let x = 0; x < maze.width; x++) tunnel[y * maze.width + x] = isTunnel(maze, { x, y }) ? 1 : 0
   }
   const graph = {
-    adjacent,
+    adjacent: adjacencyFor(maze),
     tunnel,
     dist: new Float64Array(tiles * HEADINGS),
     heapTime: new Float64Array(tiles * 4 * HEADINGS + 8),
