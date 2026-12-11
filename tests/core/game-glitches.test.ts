@@ -105,7 +105,7 @@ describe('Glitch lifecycle', () => {
     stepGame(state)
     expect(state.insight.safeArea.size).toBe(0)
     expect(state.insight.roles.size).toBe(0)
-    expect(state.insight.regroup).not.toBeNull()
+    expect(state.insight.reach.size).toBeGreaterThan(0)
   })
 
   it('backs the Hard chaser off when Spark is next to a cube', () => {
@@ -124,5 +124,29 @@ describe('Glitch lifecycle', () => {
     const sparkTile = occupiedTile(maze, state.spark)
     expect(chaser.target).not.toEqual(sparkTile)
     expect(distancesFrom(maze, chaser.target!, { throughDoor: false }).get(tileKey(sparkTile))).toBe(2)
+  })
+
+  it("spreads frightened Hard Glitches outside Spark's shrinking reach", () => {
+    const state = createGame('hard', 1)
+    while (state.glitches.filter((g) => g.mode === 'active').length < 2 || waveMode('hard', state.waveClock) !== 'chase') {
+      stepGame(state)
+    }
+    const frightened = state.glitches.filter((g) => g.mode === 'active')
+    for (const g of frightened) g.mode = 'frightened'
+    state.spark.tile = { ...state.maze.homeCorners.bottomRight }
+    state.overchargeLeft = 3
+    stepGame(state)
+    const { reach } = state.insight
+    const targets = frightened.map((g) => g.target!)
+    for (const target of targets) expect(reach.has(tileKey(target))).toBe(false)
+    expect(new Set(targets.map(tileKey)).size).toBe(targets.length)
+
+    while (state.overchargeLeft >= 1) stepGame(state)
+    const shrunk = state.insight.reach.size
+    expect(shrunk).toBeLessThan(reach.size)
+
+    state.overchargeLeft = 3
+    stepGame(state)
+    expect(state.insight.reach.size).toBeGreaterThan(shrunk)
   })
 })

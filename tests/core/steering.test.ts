@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { parseMaze } from '../../src/core/maze'
 import { DIRECTIONS } from '../../src/core/direction'
 import { personalityTarget, type GlitchId } from '../../src/core/glitch/cast'
-import { steerEasy, steerToward } from '../../src/core/glitch/steering'
+import { steerByPath, steerEasy, steerToward, type Choice } from '../../src/core/glitch/steering'
 import { createRng } from '../../src/core/rng'
 
 const side = '#'.padEnd(14, '.') + '#'
@@ -47,5 +47,24 @@ describe('Easy steering', () => {
       expect(other / runs).toBeGreaterThanOrEqual(0.34)
       expect(other / runs).toBeLessThanOrEqual(0.41)
     }
+  })
+})
+
+describe('Hard steering', () => {
+  it("follows the maze's real shortest path instead of the straight-line direction", () => {
+    const pathMaze = parseMaze([
+      '#######',
+      '#.....#',
+      '#.###.#',
+      '#.#.#.#',
+      '#...#.#',
+      '#S###G#',
+      '#######',
+    ])
+    const glitch = { tile: { x: 3, y: 4 }, dir: 'left' as const, progress: 0, moving: true }
+    const choice: Choice = { maze: pathMaze, glitch, options: ['up', 'left'] }
+    const target = { x: 3, y: 1 }
+    expect(steerByPath(choice, target)).toBe('left')
+    expect(steerToward(choice, target)).toBe('up')
   })
 })

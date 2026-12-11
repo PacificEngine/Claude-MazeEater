@@ -82,7 +82,7 @@ function evasiveDirection(state: GameState, rng: Rng): Direction | null {
   const hunterTilesPerSecond = tuningFor(state.difficulty, state.level).glitchSpeed * v
   const margin = 0.5 / v + 0.5 / hunterTilesPerSecond
   const glitchTimes = state.glitches
-    .filter((g) => g.mode === 'active')
+    .filter((g) => g.mode === 'active' || g.mode === 'leaving')
     .map((g) => new Map([...glitchArrival(maze, g, hunterTilesPerSecond)].map(([key, t]) => [key, t - margin])))
   const earliestGlitch = (key: string) => Math.min(Infinity, ...glitchTimes.map((times) => times.get(key) ?? Infinity))
   const toAt = spark.progress === 0 ? 0 : (1 - spark.progress) / v
@@ -126,7 +126,16 @@ function inChase(state: GameState): boolean {
   return state.phase === 'playing' && state.overchargeLeft <= 0 && waveMode(state.difficulty, state.waveClock) === 'chase'
 }
 
-function play(difficulty: Difficulty, seed: number, bot: Bot, stepTimes: number[] | null, untilGameOver: boolean): number {
+type Tally = { overcharges: number; catches: number }
+
+function play(
+  difficulty: Difficulty,
+  seed: number,
+  bot: Bot,
+  stepTimes: number[] | null,
+  untilGameOver: boolean,
+  tally: Tally | null = null,
+): number {
   const state = createGame(difficulty, seed)
   const rng = createRng(seed)
   let chaseSteps = 0
@@ -151,6 +160,10 @@ function play(difficulty: Difficulty, seed: number, bot: Bot, stepTimes: number[
     const started = performance.now()
     const events = stepGame(state)
     stepTimes?.push(performance.now() - started)
+    if (tally) {
+      tally.overcharges += events.filter((e) => e === 'overcharge').length
+      tally.catches += events.filter((e) => e === 'catch').length
+    }
     if (playing) playingSteps++
     if (chasing) chaseSteps++
     if (events.includes('death') && !untilGameOver) break
@@ -179,10 +192,12 @@ it('plays both scripted bots on every difficulty and prints Chase time until the
   const rows: string[] = []
   const hardStepTimes: number[] = []
   const hardSeeds: string[] = []
+  const tally: Tally = { overcharges: 0, catches: 0 }
   for (const bot of BOTS) {
     for (const difficulty of DIFFICULTIES) {
       const stepTimes = difficulty === 'hard' ? hardStepTimes : null
-      const chase = SEEDS.map((seed) => play(difficulty, seed, bot, stepTimes, false))
+      const counting = difficulty === 'hard' && bot.name === 'greedy' ? tally : null
+      const chase = SEEDS.map((seed) => play(difficulty, seed, bot, stepTimes, false, counting))
       if (difficulty === 'hard') hardSeeds.push(bot.name.padEnd(9) + chase.map((v) => v.toFixed(1)).join(' '))
       const cells = [mean(chase), median(chase), Math.min(...chase), Math.max(...chase)]
       rows.push(bot.name.padEnd(9) + difficulty.padEnd(10) + cells.map((v) => v.toFixed(1).padStart(10)).join(''))
@@ -190,6 +205,9 @@ it('plays both scripted bots on every difficulty and prints Chase time until the
   }
   console.log(['Chase seconds until the first death', header, ...rows].join('\n'))
   console.log(['Hard Chase seconds per seed ' + SEEDS.join(' '), ...hardSeeds].join('\n'))
+  console.log(
+    `Hard greedy catches per Overcharge: ${(tally.catches / tally.overcharges).toFixed(3)} (${tally.catches} catches over ${tally.overcharges} Overcharges)`,
+  )
   console.log(
     `Hard stepGame ms: mean ${mean(hardStepTimes).toFixed(4)}, p99 ${percentile(hardStepTimes, 0.99).toFixed(4)}, worst ${Math.max(...hardStepTimes).toFixed(4)}`,
   )

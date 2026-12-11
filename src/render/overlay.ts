@@ -8,12 +8,11 @@ import { glowText } from './screens'
 const ROLE_LABELS: Record<TrapRole['kind'], string> = { chase: 'CHASE', cutOff: 'CUT OFF' }
 const OVERLAY_ALPHA = 0.85
 const SAFE_AREA_ALPHA = 0.16
+const REACH_ALPHA = 0.14
 const LINE_WIDTH = 0.08
 const DASH = 0.25
 const CROSSHAIR_RADIUS = 0.28
 const CROSSHAIR_ARM = 0.45
-const REGROUP_RADIUS = 0.55
-const REGROUP_DOT_RADIUS = 0.12
 const LABEL_SIZE = 0.55
 const ROLE_LABEL_OFFSET = 0.85
 const GLOW = 0.3
@@ -62,21 +61,15 @@ function drawSafeArea(ctx: CanvasRenderingContext2D, safeArea: Set<string>, t: n
   ctx.restore()
 }
 
-function drawRegroupMarker(ctx: CanvasRenderingContext2D, tile: Tile, t: number): void {
-  const { x, y } = center(tile)
-  const r = REGROUP_RADIUS * t
-  strokeIn(ctx, COLORS.text, t, false)
-  ctx.beginPath()
-  ctx.moveTo(x * t, y * t - r)
-  ctx.lineTo(x * t + r, y * t)
-  ctx.lineTo(x * t, y * t + r)
-  ctx.lineTo(x * t - r, y * t)
-  ctx.closePath()
-  ctx.stroke()
+function drawReach(ctx: CanvasRenderingContext2D, reach: Set<string>, t: number): void {
+  ctx.save()
+  ctx.globalAlpha = REACH_ALPHA
   ctx.fillStyle = COLORS.text
-  ctx.beginPath()
-  ctx.arc(x * t, y * t, REGROUP_DOT_RADIUS * t, 0, Math.PI * 2)
-  ctx.fill()
+  for (const key of reach) {
+    const [x, y] = key.split(',').map(Number) as [number, number]
+    ctx.fillRect(x * t, y * t, t, t)
+  }
+  ctx.restore()
 }
 
 export function drawAiOverlay(ctx: CanvasRenderingContext2D, state: GameState, scale: number): void {
@@ -89,7 +82,7 @@ export function drawAiOverlay(ctx: CanvasRenderingContext2D, state: GameState, s
   ctx.clip()
   ctx.globalAlpha = OVERLAY_ALPHA
   drawSafeArea(ctx, insight.safeArea, t)
-  if (insight.regroup) drawRegroupMarker(ctx, insight.regroup, t)
+  drawReach(ctx, insight.reach, t)
   for (const g of state.glitches) {
     if (!g.target) continue
     const color = GLITCH_COLORS[g.id]
