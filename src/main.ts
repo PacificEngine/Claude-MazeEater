@@ -7,10 +7,11 @@ import { bindInput } from './input'
 import { HUD_BOTTOM_ROWS, HUD_TOP_ROWS } from './render/palette'
 import { render, type Screen, type View } from './render/renderer'
 import { TITLE_DIFFICULTIES, titleDifficultyAt } from './render/screens'
-import { createSaves } from './storage'
+import { createSaves, type GameSpeed } from './storage'
 
 const MAX_STEPS_PER_FRAME = 5
 const MAX_FRAME_SECONDS = 0.25
+const SPEED_FACTORS: Record<GameSpeed, number> = { slow: 0.6, normal: 0.8, fast: 1 }
 const FRAME_SLACK_SECONDS = 0.001
 const GAME_OVER_SECONDS = 2.5
 const GAME_OVER_IGNORE_INPUT_SECONDS = 0.6
@@ -35,7 +36,8 @@ const settingsPanel = document.getElementById('settings') as HTMLElement
 const soundSwitch = document.getElementById('sound-switch') as HTMLButtonElement
 const aiOverlaySwitch = document.getElementById('ai-overlay-switch') as HTMLButtonElement
 const settingsCloseButton = document.getElementById('settings-close') as HTMLButtonElement
-const settingsFocusOrder = [soundSwitch, aiOverlaySwitch, settingsCloseButton]
+const speedButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-speed]'))
+const settingsFocusOrder = [soundSwitch, ...speedButtons, aiOverlaySwitch, settingsCloseButton]
 const ctx = canvas.getContext('2d')!
 const saves = createSaves(browserStorage())
 const audio = createAudio()
@@ -45,6 +47,7 @@ let game: GameState | null = null
 let selected: Difficulty = 'medium'
 let muted = saves.muted()
 let aiOverlay = saves.aiOverlay()
+let speed = saves.speed()
 let settingsOpen = false
 let newHigh = false
 let gameOverAt = 0
@@ -84,6 +87,7 @@ function syncButtons(): void {
   muteButton.setAttribute('aria-pressed', String(muted))
   soundSwitch.setAttribute('aria-checked', String(!muted))
   aiOverlaySwitch.setAttribute('aria-checked', String(aiOverlay))
+  for (const b of speedButtons) b.setAttribute('aria-pressed', String(b.dataset.speed === saves.speed()))
 }
 
 function setScreen(next: Screen): void {
@@ -144,6 +148,7 @@ function openSettings(): void {
 }
 
 function closeSettings(): void {
+  speed = saves.speed()
   showSettings(false)
   if (screen === 'title') settingsButton.blur()
   else settingsButton.focus()
@@ -206,6 +211,12 @@ muteButton.addEventListener('click', () => {
 settingsButton.addEventListener('click', openSettings)
 settingsCloseButton.addEventListener('click', closeSettings)
 soundSwitch.addEventListener('click', () => setMuted(!muted))
+for (const b of speedButtons) {
+  b.addEventListener('click', () => {
+    saves.setSpeed(b.dataset.speed as GameSpeed)
+    syncButtons()
+  })
+}
 aiOverlaySwitch.addEventListener('click', () => {
   aiOverlay = !aiOverlay
   saves.setAiOverlay(aiOverlay)
@@ -233,7 +244,7 @@ function advance(state: GameState, seconds: number): void {
 function frame(now: number): void {
   const seconds = lastFrame === null ? 0 : Math.min((now - lastFrame) / 1000, MAX_FRAME_SECONDS)
   lastFrame = now
-  if (screen === 'playing' && game) advance(game, seconds)
+  if (screen === 'playing' && game) advance(game, seconds * SPEED_FACTORS[speed])
   if (screen === 'gameOver' && now - gameOverAt >= GAME_OVER_SECONDS * 1000) {
     game = null
     setScreen('title')

@@ -26,6 +26,14 @@ describe('saves', () => {
     expect(createSaves(store).aiOverlay()).toBe(true)
   })
 
+  it('remembers the game speed across visits and reads anything else as Normal', () => {
+    const store = memoryStore()
+    createSaves(store).setSpeed('fast')
+    expect(createSaves(store).speed()).toBe('fast')
+    store.setItem('spark.speed', 'warp')
+    expect(createSaves(store).speed()).toBe('normal')
+  })
+
   it('falls back to defaults when storage is broken', () => {
     const throwing: KeyValueStore = {
       getItem: () => {
@@ -44,6 +52,7 @@ describe('saves', () => {
       expect(saves.highScores()).toEqual({ easy: 0, medium: 0, hard: 0 })
       expect(saves.muted()).toBe(false)
       expect(saves.aiOverlay()).toBe(false)
+      expect(saves.speed()).toBe('normal')
       expect(() => saves.recordScore('hard', 10)).not.toThrow()
     }
   })

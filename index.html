@@ -181,6 +181,39 @@
       .switch[aria-checked='true']::after {
         left: 29px;
       }
+      .setting-speed {
+        margin-top: 14px;
+        flex-wrap: wrap;
+      }
+      #speed-label {
+        letter-spacing: 0.08em;
+        color: #c9b8ff;
+      }
+      .speed-options {
+        display: flex;
+        gap: 4px;
+      }
+      .speed-option {
+        box-sizing: border-box;
+        min-width: 0;
+        height: 44px;
+        padding: 0 6px;
+        font: bold 12px "Courier New", ui-monospace, Menlo, Consolas, monospace;
+        letter-spacing: 0.04em;
+        color: #c9b8ff;
+        background: transparent;
+        border: 2px solid #8a7fb0;
+        border-radius: 8px;
+        cursor: pointer;
+        touch-action: manipulation;
+        -webkit-tap-highlight-color: transparent;
+      }
+      .speed-option[aria-pressed='true'] {
+        color: #07031a;
+        background: #21f6ff;
+        border-color: #21f6ff;
+        box-shadow: 0 0 8px rgba(33, 246, 255, 0.7);
+      }
       .settings-close {
         display: block;
         min-width: 120px;
@@ -198,6 +231,7 @@
         touch-action: manipulation;
       }
       .switch:focus-visible,
+      .speed-option:focus-visible,
       .settings-close:focus-visible {
         outline: 2px solid #fff6a8;
         outline-offset: 2px;
@@ -218,6 +252,14 @@
           <div class="setting">
             <span class="setting-name" id="sound-label">SOUND</span>
             <button class="switch" id="sound-switch" type="button" role="switch" aria-checked="true" aria-labelledby="sound-label"></button>
+          </div>
+          <div class="setting setting-speed">
+            <span class="setting-name" id="speed-label">SPEED</span>
+            <div class="speed-options" role="group" aria-labelledby="speed-label">
+              <button class="speed-option" type="button" data-speed="slow" aria-pressed="false">SLOW</button>
+              <button class="speed-option" type="button" data-speed="normal" aria-pressed="true">NORMAL</button>
+              <button class="speed-option" type="button" data-speed="fast" aria-pressed="false">FAST</button>
+            </div>
           </div>
           <hr />
           <h3>DEBUG</h3>
