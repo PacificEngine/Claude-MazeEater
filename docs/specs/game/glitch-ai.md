@@ -97,9 +97,16 @@ These values are starting points for play-testing. If play-testing changes them,
 - No Glitch passes through a wall or reverses outside the moments listed above.
 - Medium and Hard decisions use no randomness, so a given state always produces the same move. Easy and Frightened moves draw only from the seeded random number generator.
 
-### Nice to Have
+#### AI overlay
 
-- A debug overlay, toggled by a key in development builds, that draws each Glitch's current target tile and the Hard coordinator's junction assignments.
+An optional overlay draws what the AI is deciding, so a player can watch the personalities and the Hard team at work. It is turned on in Settings under Debug (see `./game.md`) and works in every build, including the published site.
+
+- On every difficulty, each Glitch that has a target gets a crosshair on its target tile and a dashed line from the Glitch to it, both in the Glitch's color. A Glitch in the box with no target yet draws nothing.
+- On Hard, while the team plan is in force, each active Glitch is labelled with its role (CHASE, COVER or AMBUSH). Each escape junction assigned to a Glitch gets a ring in that Glitch's color. An escape junction with no Glitch assigned gets a grey dashed ring labelled OPEN.
+- During Overcharge on Hard, the shared regroup point is marked.
+- The overlay shows the targets and plan the AI is pursuing on the latest step, not a separate recomputation that could disagree with it. Each Glitch's target is refreshed every step from the same target rule and team plan that its next decision will use, so a crosshair always agrees with the role label beside it, even between junctions. Drawing the overlay never changes the game state.
+
+### Nice to Have
 
 ## Technical Constraints
 
@@ -112,7 +119,7 @@ No external dependencies. No resilience strategy required.
 
 ## Observability
 
-There is none beyond the optional development debug overlay.
+The AI overlay is the only window into the AI's decisions. There is no logging.
 
 ## Security
 

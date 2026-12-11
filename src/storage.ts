@@ -4,6 +4,7 @@ export type KeyValueStore = Pick<Storage, 'getItem' | 'setItem'>
 
 const SCORES_KEY = 'spark.highScores'
 const MUTED_KEY = 'spark.muted'
+const AI_OVERLAY_KEY = 'spark.aiOverlay'
 const DIFFICULTIES: Difficulty[] = ['easy', 'medium', 'hard']
 
 function validScore(value: unknown): number {
@@ -25,14 +26,26 @@ function readScores(store: KeyValueStore | null): Record<Difficulty, number> {
   return scores
 }
 
+function readFlag(store: KeyValueStore | null, key: string): boolean {
+  try {
+    return store?.getItem(key) === 'true'
+  } catch {
+    return false
+  }
+}
+
+function writeFlag(store: KeyValueStore | null, key: string, on: boolean): void {
+  try {
+    store?.setItem(key, on ? 'true' : 'false')
+  } catch {
+    return
+  }
+}
+
 export function createSaves(store: KeyValueStore | null) {
   const scores = readScores(store)
-  let muted = false
-  try {
-    muted = store?.getItem(MUTED_KEY) === 'true'
-  } catch {
-    muted = false
-  }
+  let muted = readFlag(store, MUTED_KEY)
+  let aiOverlay = readFlag(store, AI_OVERLAY_KEY)
 
   return {
     highScores(): Record<Difficulty, number> {
@@ -53,11 +66,14 @@ export function createSaves(store: KeyValueStore | null) {
     },
     setMuted(m: boolean): void {
       muted = m
-      try {
-        store?.setItem(MUTED_KEY, m ? 'true' : 'false')
-      } catch {
-        return
-      }
+      writeFlag(store, MUTED_KEY, m)
+    },
+    aiOverlay(): boolean {
+      return aiOverlay
+    },
+    setAiOverlay(on: boolean): void {
+      aiOverlay = on
+      writeFlag(store, AI_OVERLAY_KEY, on)
     },
   }
 }

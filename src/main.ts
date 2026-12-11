@@ -29,6 +29,13 @@ const stage = document.getElementById('stage') as HTMLElement
 const canvas = document.getElementById('game') as HTMLCanvasElement
 const pauseButton = document.getElementById('pause') as HTMLButtonElement
 const muteButton = document.getElementById('mute') as HTMLButtonElement
+const controls = document.querySelector('.controls') as HTMLElement
+const settingsButton = document.getElementById('settings-open') as HTMLButtonElement
+const settingsPanel = document.getElementById('settings') as HTMLElement
+const soundSwitch = document.getElementById('sound-switch') as HTMLButtonElement
+const aiOverlaySwitch = document.getElementById('ai-overlay-switch') as HTMLButtonElement
+const settingsCloseButton = document.getElementById('settings-close') as HTMLButtonElement
+const settingsFocusOrder = [soundSwitch, aiOverlaySwitch, settingsCloseButton]
 const ctx = canvas.getContext('2d')!
 const saves = createSaves(browserStorage())
 const audio = createAudio()
@@ -37,6 +44,8 @@ let screen: Screen = 'title'
 let game: GameState | null = null
 let selected: Difficulty = 'medium'
 let muted = saves.muted()
+let aiOverlay = saves.aiOverlay()
+let settingsOpen = false
 let newHigh = false
 let gameOverAt = 0
 let cssTile = 1
@@ -63,6 +72,7 @@ function view(): View {
     selected,
     muted,
     newHigh,
+    aiOverlay,
   }
 }
 
@@ -72,6 +82,8 @@ function syncButtons(): void {
   pauseButton.setAttribute('aria-label', screen === 'paused' ? 'Resume game' : 'Pause game')
   muteButton.textContent = muted ? 'MUTED' : 'SOUND'
   muteButton.setAttribute('aria-pressed', String(muted))
+  soundSwitch.setAttribute('aria-checked', String(!muted))
+  aiOverlaySwitch.setAttribute('aria-checked', String(aiOverlay))
 }
 
 function setScreen(next: Screen): void {
@@ -111,8 +123,55 @@ function moveSelection(d: Direction): void {
   selected = TITLE_DIFFICULTIES[Math.min(Math.max(i, 0), TITLE_DIFFICULTIES.length - 1)]!
 }
 
+function setMuted(m: boolean): void {
+  muted = m
+  saves.setMuted(muted)
+  audio.setMuted(muted)
+  syncButtons()
+}
+
+function showSettings(open: boolean): void {
+  settingsOpen = open
+  settingsPanel.hidden = !open
+  canvas.inert = open
+  controls.inert = open
+}
+
+function openSettings(): void {
+  if (screen === 'playing') setScreen('paused')
+  showSettings(true)
+  soundSwitch.focus()
+}
+
+function closeSettings(): void {
+  showSettings(false)
+  if (screen === 'title') settingsButton.blur()
+  else settingsButton.focus()
+}
+
+function trapFocus(e: KeyboardEvent): void {
+  const i = settingsFocusOrder.indexOf(document.activeElement as HTMLButtonElement)
+  const step = e.shiftKey ? -1 : 1
+  const next = (i + step + settingsFocusOrder.length) % settingsFocusOrder.length
+  settingsFocusOrder[i === -1 ? 0 : next]!.focus()
+}
+
+document.addEventListener(
+  'keydown',
+  (e) => {
+    if (!settingsOpen) return
+    e.stopPropagation()
+    if (e.code === 'Escape') closeSettings()
+    else if (e.code === 'Tab') trapFocus(e)
+    else return
+    e.preventDefault()
+  },
+  { capture: true },
+)
+
 bindInput(canvas, {
   direction(d) {
+    if (settingsOpen) return
     if (screen === 'title') moveSelection(d)
     else if (screen === 'playing' && game) steerSparkInGame(game, d)
     else if (screen === 'gameOver') leaveGameOver()
@@ -140,11 +199,17 @@ pauseButton.addEventListener('click', () => {
 })
 
 muteButton.addEventListener('click', () => {
-  muted = !muted
-  saves.setMuted(muted)
-  audio.setMuted(muted)
-  syncButtons()
+  setMuted(!muted)
   muteButton.blur()
+})
+
+settingsButton.addEventListener('click', openSettings)
+settingsCloseButton.addEventListener('click', closeSettings)
+soundSwitch.addEventListener('click', () => setMuted(!muted))
+aiOverlaySwitch.addEventListener('click', () => {
+  aiOverlay = !aiOverlay
+  saves.setAiOverlay(aiOverlay)
+  syncButtons()
 })
 
 document.addEventListener('visibilitychange', () => {

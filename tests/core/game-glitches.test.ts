@@ -2,7 +2,11 @@ import { describe, expect, it } from 'vitest'
 import { opposite } from '../../src/core/direction'
 import { parseMaze, tileKey } from '../../src/core/maze'
 import { createGame, createGameFromMaze, stepGame, STEP_SECONDS, type GlitchMode } from '../../src/core/game'
+import { escapeJunctions } from '../../src/core/glitch/coordinator'
 import { waveMode } from '../../src/core/glitch/tuning'
+import { occupiedTile } from '../../src/core/movement'
+
+const FIRST_CHASE_CHECK_SECONDS = 8
 
 const SPARK_SEALED_AWAY = parseMaze([
   '#############',
@@ -63,5 +67,42 @@ describe('Glitch lifecycle', () => {
     }
     expect(triangle.mode).toBe('active')
     expect(visitedBox).toBe(true)
+  })
+
+  it('records the target each Glitch is pursuing on every step, across a wave change', () => {
+    const state = createGame('medium', 1)
+    const triangle = state.glitches.find((g) => g.id === 'triangle')!
+    while (triangle.mode !== 'active') stepGame(state)
+    const sparkTile = occupiedTile(state.maze, state.spark)
+    const wavesSeen = new Set<string>()
+    while (state.phase === 'playing' && state.waveClock < FIRST_CHASE_CHECK_SECONDS) {
+      stepGame(state)
+      const mode = waveMode(state.difficulty, state.waveClock)
+      wavesSeen.add(mode)
+      expect(triangle.target).toEqual(mode === 'chase' ? sparkTile : state.maze.homeCorners.topRight)
+    }
+    expect(wavesSeen).toEqual(new Set(['scatter', 'chase']))
+  })
+
+  it('shows which escape routes the Hard team covers and which are open', () => {
+    const state = createGame('hard', 1)
+    while (state.glitches.filter((g) => g.mode === 'active').length < 2 || waveMode('hard', state.waveClock) !== 'chase') {
+      stepGame(state)
+    }
+    stepGame(state)
+    const { roles, junctions } = state.insight
+    expect([...roles.values()].filter((kind) => kind === 'chase')).toHaveLength(1)
+    for (const j of junctions.filter((j) => j.coveredBy !== null)) expect(roles.get(j.coveredBy!)).toBe('cover')
+    const sparkTile = occupiedTile(state.maze, state.spark)
+    expect(junctions).toHaveLength(escapeJunctions(state.maze, sparkTile, state.spark.dir).length)
+    for (const g of state.glitches.filter((g) => roles.get(g.id) === 'cover')) {
+      expect(g.target).toEqual(junctions.find((j) => j.coveredBy === g.id)!.tile)
+    }
+
+    for (const g of state.glitches) g.mode = 'frightened'
+    state.overchargeLeft = 5
+    stepGame(state)
+    expect(state.insight.junctions).toEqual([])
+    expect(state.insight.regroup).not.toBeNull()
   })
 })

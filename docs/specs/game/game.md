@@ -30,6 +30,10 @@ The game is original. It does not use the name, characters, maze layouts, art or
 - There are at least two original mazes, rotating in order. Every open tile is reachable from Spark's start tile. Mazes may have a wrap-around side tunnel where leaving one edge enters the opposite edge.
 - When the game ends, the final score is saved if it beats the stored high score for the current difficulty.
 - Sound effects are synthesized in code for: collecting a bit, starting Overcharge, catching a Glitch, losing a life and clearing a level. The on-screen mute button toggles all sound and its setting is remembered between visits.
+- A SETTINGS button sits beside the pause and sound buttons, on the title screen and during play. It opens a Settings panel:
+  - **Sound:** a toggle that mirrors the sound button.
+  - **Debug → AI overlay:** a toggle, off by default, that shows the AI overlay described in `./glitch-ai.md`. Its setting is remembered between visits.
+  - Opening the panel during play pauses the game. Closing it with its CLOSE button or Escape leaves the game paused, so the player resumes when ready. *Builder's call.*
 - The look: a deep purple-black background, glowing hot-pink walls, yellow bits, white Overcharge cells and a faint scanline overlay. Spark is a cyan glowing diamond with a dark center. Glitches are drawn as described in `./glitch-ai.md`.
 - The canvas scales to fill the largest area that fits the viewport while keeping the maze's aspect ratio, on both desktop and portrait phone screens.
 
@@ -56,7 +60,7 @@ The game is original. It does not use the name, characters, maze layouts, art or
 
 No external dependencies. No resilience strategy required. Two browser features can be unavailable:
 
-- **`localStorage`** may throw (for example in a privacy mode) or hold data that doesn't parse. The game then plays normally, treats every high score as 0 and mute as off, and does not crash. Saving fails silently for that session.
+- **`localStorage`** may throw (for example in a privacy mode) or hold data that doesn't parse. The game then plays normally, treats every high score as 0 and mute and the AI overlay as off, and does not crash. Saving fails silently for that session.
 - **Web Audio** cannot start until the user interacts with the page. The audio context is created or resumed on the first key press, tap or click. If it cannot be created, the game runs silently.
 
 ## Observability
@@ -81,6 +85,7 @@ Values stored in `localStorage` (this is the save format, so keep it compatible)
 |---|---|
 | `spark.highScores` | JSON object `{ "easy": number, "medium": number, "hard": number }` |
 | `spark.muted` | `"true"` or `"false"` |
+| `spark.aiOverlay` | `"true"` or `"false"` |
 
 ## Testing Strategy
 

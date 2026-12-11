@@ -9,6 +9,7 @@ export const COLORS = {
   spark: '#21f6ff',
   text: '#ffffff',
   scanline: '#000000',
+  openJunction: '#888888',
 }
 
 export const GLITCH_COLORS: Record<GlitchId, string> = {

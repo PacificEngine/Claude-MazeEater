@@ -20,6 +20,12 @@ describe('saves', () => {
     expect(createSaves(store).highScores()).toEqual({ easy: 0, medium: 500, hard: 0 })
   })
 
+  it('remembers the AI overlay setting across visits', () => {
+    const store = memoryStore()
+    createSaves(store).setAiOverlay(true)
+    expect(createSaves(store).aiOverlay()).toBe(true)
+  })
+
   it('falls back to defaults when storage is broken', () => {
     const throwing: KeyValueStore = {
       getItem: () => {
@@ -37,6 +43,7 @@ describe('saves', () => {
       const saves = createSaves(store)
       expect(saves.highScores()).toEqual({ easy: 0, medium: 0, hard: 0 })
       expect(saves.muted()).toBe(false)
+      expect(saves.aiOverlay()).toBe(false)
       expect(() => saves.recordScore('hard', 10)).not.toThrow()
     }
   })

@@ -13,6 +13,7 @@ export type View = {
   selected: Difficulty
   muted: boolean
   newHigh: boolean
+  aiOverlay: boolean
 }
 
 export const TITLE_DIFFICULTIES: Difficulty[] = ['easy', 'medium', 'hard']
@@ -25,7 +26,7 @@ const HINT_TEXT = '#c9b8ff'
 
 type Align = CanvasTextAlign
 
-function glowText(
+export function glowText(
   ctx: CanvasRenderingContext2D,
   text: string,
   x: number,

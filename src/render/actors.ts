@@ -1,5 +1,7 @@
 import { DELTA, type Direction } from '../core/direction'
 import type { GlitchId } from '../core/glitch/cast'
+import type { Maze } from '../core/maze'
+import type { Actor } from '../core/movement'
 import { COLORS, GLITCH_COLORS } from './palette'
 import { glitchPath, sparkCorePath, sparkPath } from './shapes'
 
@@ -9,6 +11,17 @@ const ACTOR_RADIUS = 0.44
 const EYE_SIZE = 0.15
 const EYE_SPREAD = 0.17
 const EYE_LOOK = 0.1
+
+export function actorCenter(a: Actor): { x: number; y: number } {
+  return { x: a.tile.x + 0.5 + a.progress * DELTA[a.dir].x, y: a.tile.y + 0.5 + a.progress * DELTA[a.dir].y }
+}
+
+export function forEachWrapped(maze: Maze, a: Actor, draw: (x: number, y: number) => void): void {
+  const { x, y } = actorCenter(a)
+  draw(x, y)
+  if (x + 0.5 > maze.width) draw(x - maze.width, y)
+  if (x - 0.5 < 0) draw(x + maze.width, y)
+}
 
 export function drawSpark(ctx: CanvasRenderingContext2D, x: number, y: number, tile: number, size = 1): void {
   const r = tile * ACTOR_RADIUS * size
