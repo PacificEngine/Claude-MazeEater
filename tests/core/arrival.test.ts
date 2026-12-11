@@ -20,8 +20,10 @@ describe('arrival times', () => {
     expect(times.get('2,1')).toBe(5)
   })
 
-  it('lets a Glitch flagged to turn back reach the tile behind it first', () => {
-    expect(glitchArrival(CORRIDOR, at(3, 'right', 0, true), 1).get('2,1')).toBe(1)
+  it('sends a Glitch flagged to turn back along its new heading first', () => {
+    const times = glitchArrival(CORRIDOR, at(3, 'left', 0, true), 1)
+    expect(times.get('2,1')).toBe(1)
+    expect(times.get('4,1')).toBe(5)
   })
 
   it('slows a Glitch in tunnels and follows the wrap-around', () => {
