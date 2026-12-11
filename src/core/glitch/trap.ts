@@ -1,6 +1,6 @@
 import { DELTA, type Tile } from '../direction'
-import type { Maze } from '../maze'
-import type { Actor } from '../movement'
+import { neighbour, type Maze } from '../maze'
+import { occupiedTile, type Actor } from '../movement'
 import { type ArrivalTimes, glitchArrival, sparkArrival } from './arrival'
 import { GLITCH_ORDER, type GlitchId } from './cast'
 import { adjacencyFor, tileIndex } from './graph'
@@ -63,13 +63,15 @@ function nextStamp(layout: Layout): number {
   return ++layout.stamp
 }
 
-function flood(layout: Layout, adjacent: Int32Array, start: number, mask: number, limit: number): number {
+function flood(layout: Layout, adjacent: Int32Array, seeds: readonly number[], mask: number, limit: number): number {
   const { queue, seen, wins } = layout
   const stamp = nextStamp(layout)
-  seen[start] = stamp
-  if ((wins[start]! & mask) !== mask) return 0
-  queue[0] = start
-  let count = 1
+  let count = 0
+  for (const seed of seeds) {
+    if (seen[seed] === stamp) continue
+    seen[seed] = stamp
+    if ((wins[seed]! & mask) === mask) queue[count++] = seed
+  }
   for (let head = 0; head < count; head++) {
     const base = queue[head]! * 4
     for (let d = 0; d < 4; d++) {
@@ -93,7 +95,7 @@ function floodTiles(layout: Layout, count: number): Set<number> {
 export function safeArea(maze: Maze, spark: Tile, sparkTimes: ArrivalTimes, glitchTimes: ArrivalTimes[]): Set<number> {
   const layout = layoutFor(maze)
   markSparkWins(layout, sparkTimes, glitchTimes)
-  return floodTiles(layout, flood(layout, adjacencyFor(maze), tileIndex(maze, spark), 1, Infinity))
+  return floodTiles(layout, flood(layout, adjacencyFor(maze), [tileIndex(maze, spark)], 1, Infinity))
 }
 
 function borderOf(layout: Layout, adjacent: Int32Array, count: number): number[] {
@@ -149,12 +151,14 @@ export function planTrap(
   const { wins } = layout
   const width = maze.width
   const tiles = width * maze.height
-  const start = tileIndex(maze, spark.tile)
+  const leaving = tileIndex(maze, spark.tile)
+  const seeds = spark.progress > 0 ? [leaving, tileIndex(maze, neighbour(maze, spark.tile, spark.dir))] : [leaving]
+  const anchor = tileIndex(maze, occupiedTile(maze, spark))
   const team = [...hunters].sort((a, b) => GLITCH_ORDER.indexOf(a.id) - GLITCH_ORDER.indexOf(b.id))
   const sparkTimes = sparkArrival(maze, spark, sparkTilesPerSecond, layout.sparkTimes)
   const hunterTimes = team.map((h, k) => glitchArrival(maze, h.actor, hunterTilesPerSecond, layout.hunterTimes[k]))
   markSparkWins(layout, sparkTimes, hunterTimes)
-  const safeCount = flood(layout, adjacent, start, 1, Infinity)
+  const safeCount = flood(layout, adjacent, seeds, 1, Infinity)
   const current = floodTiles(layout, safeCount)
   const border = borderOf(layout, adjacent, safeCount)
 
@@ -179,7 +183,7 @@ export function planTrap(
       const arrive = hunterTime(k, spot)
       if (arrive >= sparkTimes[spot]!) return
       for (let t = 0; t < tiles; t++) wins[t] = sparkTimes[t]! <= arrive + steps[t]! / hunterTilesPerSecond ? 1 : 0
-      leftAfter[k]!.set(spot, flood(layout, adjacent, start, 1, Infinity))
+      leftAfter[k]!.set(spot, flood(layout, adjacent, seeds, 1, Infinity))
     })
   }
 
@@ -191,7 +195,7 @@ export function planTrap(
       .sort((a, b) => left.get(a)! - left.get(b)! || time(a) - time(b) || a - b)
       .slice(0, MAX_SPOTS)
     return [...spots, CHASE].map((spot): Option => {
-      const target = spot === CHASE ? start : spot
+      const target = spot === CHASE ? anchor : spot
       return { spot, target, arrive: time(target), liked: likes(h.id, spot), bit: 1 << bits++ }
     })
   })
@@ -215,7 +219,7 @@ export function planTrap(
       if (chasers === 0) return
       const winsTie = liked > best.liked || (liked === best.liked && cost < best.cost)
       const limit = winsTie ? best.size : best.size - 1
-      const size = flood(layout, adjacent, start, mask, limit)
+      const size = flood(layout, adjacent, seeds, mask, limit)
       if (size <= limit) best = { size, liked, cost, picks: [...picks] }
       return
     }
