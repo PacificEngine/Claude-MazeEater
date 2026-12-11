@@ -141,10 +141,11 @@ Not applicable: the AI handles no user data and does no I/O.
 
 All four Glitches' decisions in one simulation step, including the Hard team plan and its arrival times, fit within the 2 ms per-step budget in `./game.md`. Up to 5 steps can run in one frame, so Hard must not drop frames on a mid-range phone.
 
-Hard's strength is measured by a scripted bot, kept as a script outside the test suite.
-- The bot heads for the nearest bit, flees any Glitch within a few tiles, and takes a nearby Overcharge cell.
-- It plays the same fixed seeds against the previous and the new Hard AI.
-- The new AI must make it survive clearly and consistently less long.
+Hard's strength is measured by two scripted bots, kept as scripts outside the test suite. Both play the same fixed seeds against the previous and the new Hard AI.
+- **Greedy bot:** heads for the nearest bit, flees any Glitch within a few tiles, and takes a nearby Overcharge cell.
+- **Evasive bot:** plays like a player who avoids being cornered. At each decision it takes the exit that leaves Spark the largest safe area, and moves toward bits only when exits are equally safe.
+- Survival is measured as Chase time until Spark first loses a life. Scatter and Overcharge are excluded, because the team plan doesn't run during them.
+- The new AI must make the evasive bot survive clearly and consistently less long. The greedy bot must not survive longer.
 
 ## Testing Strategy
 
