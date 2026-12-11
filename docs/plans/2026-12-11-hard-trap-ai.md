@@ -119,7 +119,7 @@ Rules both functions must follow:
   - At `progress === 0`, its tile is at time 0.
   - Mid-tile, the tile it is leaving is at `progress / v` and the tile ahead is at `(1 - progress) / v`. Each step after that costs `1 / v`.
   - Spark never passes the box door.
-- **A Glitch** never reverses, except at a dead end or when `turningBack` is set at `progress === 0`.
+- **A Glitch** never reverses, except at a dead end. When `turningBack` is set at `progress === 0`, `dir` already holds the new heading (see `reverse` in `game.ts`), and its only legal first move is `dir`, falling back to the normal rule if `dir` is blocked.
   - Its tile is at time 0, and the tile ahead is at `(1 - progress) / v`.
   - Moving into a tunnel tile costs `2 / v`, and any other tile costs `1 / v`.
   - It never passes the box door.
@@ -139,8 +139,10 @@ it('makes a Glitch go round a dead end to reach the tile behind it', () => {
   expect(times.get('2,1')).toBe(5)
 })
 
-it('lets a Glitch flagged to turn back reach the tile behind it first', () => {
-  expect(glitchArrival(CORRIDOR, at(3, 'right', 0, true), 1).get('2,1')).toBe(1)
+it('sends a Glitch flagged to turn back along its new heading first', () => {
+  const times = glitchArrival(CORRIDOR, at(3, 'left', 0, true), 1)
+  expect(times.get('2,1')).toBe(1)
+  expect(times.get('4,1')).toBe(5)
 })
 
 it('slows a Glitch in tunnels and follows the wrap-around', () => {
@@ -165,7 +167,7 @@ Expected: FAIL, because `arrival` doesn't exist.
 
 - [ ] **Step 3: Implement `sparkArrival` and `glitchArrival` in `src/core/glitch/arrival.ts`**
 
-A small binary heap or a sorted bucket queue is enough. The state space is under 2,000 (tile, heading) pairs.
+Use a binary heap with integer state ids and typed-array bookkeeping. Spark's search is a plain per-tile search, because heading doesn't matter to Spark. On the real mazes, 4 `glitchArrival` calls plus 1 `sparkArrival` must cost well under 0.5 ms in total, leaving the rest of the 2 ms step for Task 3.
 
 - [ ] **Step 4: Run to verify they pass**
 
