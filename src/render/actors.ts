@@ -1,4 +1,5 @@
 import { DELTA, type Direction } from '../core/direction'
+import type { GameState } from '../core/game'
 import type { GlitchId } from '../core/glitch/cast'
 import type { Maze } from '../core/maze'
 import type { Actor } from '../core/movement'
@@ -7,17 +8,41 @@ import { glitchPath, sparkCorePath, sparkPath } from './shapes'
 
 export type GlitchLook = 'solid' | 'wireframe' | 'faint'
 
+export type Point = { x: number; y: number }
+
+export type Positions = { spark: Point; glitches: Point[] }
+
+export type Motion = { previous: Positions; alpha: number }
+
 const ACTOR_RADIUS = 0.44
 const EYE_SIZE = 0.15
 const EYE_SPREAD = 0.17
 const EYE_LOOK = 0.1
 
-export function actorCenter(a: Actor): { x: number; y: number } {
+function actorCenter(a: Actor): Point {
   return { x: a.tile.x + 0.5 + a.progress * DELTA[a.dir].x, y: a.tile.y + 0.5 + a.progress * DELTA[a.dir].y }
 }
 
-export function forEachWrapped(maze: Maze, a: Actor, draw: (x: number, y: number) => void): void {
-  const { x, y } = actorCenter(a)
+export function positionsOf(state: GameState): Positions {
+  return { spark: actorCenter(state.spark), glitches: state.glitches.map(actorCenter) }
+}
+
+function blend(from: Point | undefined, to: Point, alpha: number): Point {
+  if (!from || Math.abs(to.x - from.x) > 1 || Math.abs(to.y - from.y) > 1) return to
+  return { x: from.x + (to.x - from.x) * alpha, y: from.y + (to.y - from.y) * alpha }
+}
+
+export function drawnPositions(state: GameState, motion: Motion | null): Positions {
+  const now = positionsOf(state)
+  if (!motion) return now
+  const { previous, alpha } = motion
+  return {
+    spark: blend(previous.spark, now.spark, alpha),
+    glitches: now.glitches.map((p, i) => blend(previous.glitches[i], p, alpha)),
+  }
+}
+
+export function forEachWrapped(maze: Maze, { x, y }: Point, draw: (x: number, y: number) => void): void {
   draw(x, y)
   if (x + 0.5 > maze.width) draw(x - maze.width, y)
   if (x - 0.5 < 0) draw(x + maze.width, y)

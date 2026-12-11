@@ -1,7 +1,7 @@
 import type { GameState } from '../core/game'
 import { GLITCH_ORDER } from '../core/glitch/cast'
 import type { Difficulty } from '../core/glitch/tuning'
-import { drawGlitch, drawSpark } from './actors'
+import { drawGlitch, drawSpark, type Motion } from './actors'
 import { COLORS, GLITCH_COLORS, GLITCH_NAMES, HUD_BOTTOM_ROWS, HUD_TOP_ROWS, font } from './palette'
 
 export type Screen = 'title' | 'playing' | 'paused' | 'gameOver'
@@ -14,6 +14,7 @@ export type View = {
   muted: boolean
   newHigh: boolean
   aiOverlay: boolean
+  motion: Motion | null
 }
 
 export const TITLE_DIFFICULTIES: Difficulty[] = ['easy', 'medium', 'hard']

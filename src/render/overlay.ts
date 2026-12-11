@@ -2,7 +2,7 @@ import type { Tile } from '../core/direction'
 import type { GameState } from '../core/game'
 import type { TrapRole } from '../core/glitch/trap'
 import type { Maze } from '../core/maze'
-import { actorCenter, forEachWrapped } from './actors'
+import { forEachWrapped, type Point, type Positions } from './actors'
 import { COLORS, GLITCH_COLORS, HUD_TOP_ROWS } from './palette'
 import { glowText } from './screens'
 
@@ -42,7 +42,7 @@ function drawCrosshair(ctx: CanvasRenderingContext2D, tile: Tile, color: string,
   ctx.stroke()
 }
 
-function drawTargetLine(ctx: CanvasRenderingContext2D, from: { x: number; y: number }, to: Tile, color: string, t: number): void {
+function drawTargetLine(ctx: CanvasRenderingContext2D, from: Point, to: Tile, color: string, t: number): void {
   const end = center(to)
   strokeIn(ctx, color, t, true)
   ctx.beginPath()
@@ -59,7 +59,7 @@ function shadeTiles(ctx: CanvasRenderingContext2D, maze: Maze, tiles: Set<number
   ctx.restore()
 }
 
-export function drawAiOverlay(ctx: CanvasRenderingContext2D, state: GameState, scale: number): void {
+export function drawAiOverlay(ctx: CanvasRenderingContext2D, state: GameState, scale: number, drawn: Positions): void {
   const t = scale
   const { maze, insight } = state
   ctx.save()
@@ -70,16 +70,16 @@ export function drawAiOverlay(ctx: CanvasRenderingContext2D, state: GameState, s
   ctx.globalAlpha = OVERLAY_ALPHA
   shadeTiles(ctx, maze, insight.safeArea, COLORS.spark, SAFE_AREA_ALPHA, t)
   shadeTiles(ctx, maze, insight.reach, COLORS.text, REACH_ALPHA, t)
-  for (const g of state.glitches) {
-    if (!g.target) continue
+  state.glitches.forEach((g, i) => {
+    if (!g.target) return
     const color = GLITCH_COLORS[g.id]
-    drawTargetLine(ctx, actorCenter(g), g.target, color, t)
+    drawTargetLine(ctx, drawn.glitches[i]!, g.target, color, t)
     drawCrosshair(ctx, g.target, color, t)
-  }
+  })
   for (const [id, role] of insight.roles) {
-    const g = state.glitches.find((o) => o.id === id)
-    if (!g) continue
-    forEachWrapped(maze, g, (x, y) =>
+    const i = state.glitches.findIndex((o) => o.id === id)
+    if (i < 0) continue
+    forEachWrapped(maze, drawn.glitches[i]!, (x, y) =>
       glowText(ctx, ROLE_LABELS[role], x * t, (y - ROLE_LABEL_OFFSET) * t, LABEL_SIZE * t, GLITCH_COLORS[id], 'center', t * GLOW),
     )
   }

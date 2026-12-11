@@ -1,6 +1,6 @@
 import { DYING_SECONDS, overchargeFlashing, type GameState, type Glitch } from '../core/game'
 import type { Maze } from '../core/maze'
-import { drawGlitch, drawSpark, forEachWrapped, type GlitchLook } from './actors'
+import { drawGlitch, drawnPositions, drawSpark, forEachWrapped, type GlitchLook, type Positions } from './actors'
 import { drawAiOverlay } from './overlay'
 import { COLORS, HUD_TOP_ROWS } from './palette'
 import { drawHud, drawOverlay, drawTitle, type View } from './screens'
@@ -135,7 +135,7 @@ function lookFor(state: GameState, g: Glitch): GlitchLook {
   return overchargeFlashing(state) && flashOn ? 'solid' : 'wireframe'
 }
 
-function drawBoard(ctx: CanvasRenderingContext2D, state: GameState, t: number): void {
+function drawBoard(ctx: CanvasRenderingContext2D, state: GameState, t: number, drawn: Positions): void {
   const { maze } = state
   const { bit, cell } = spritesFor(t)
   ctx.save()
@@ -157,13 +157,13 @@ function drawBoard(ctx: CanvasRenderingContext2D, state: GameState, t: number): 
     }
   }
   if (state.phase === 'playing') {
-    for (const g of state.glitches) {
-      forEachWrapped(maze, g, (x, y) => drawGlitch(ctx, g.id, x * t, y * t, t, g.dir, lookFor(state, g)))
-    }
+    state.glitches.forEach((g, i) => {
+      forEachWrapped(maze, drawn.glitches[i]!, (x, y) => drawGlitch(ctx, g.id, x * t, y * t, t, g.dir, lookFor(state, g)))
+    })
   }
   if (state.phase !== 'gameOver') {
     const size = state.phase === 'dying' ? Math.max(0, state.phaseTimer / DYING_SECONDS) : 1
-    forEachWrapped(maze, state.spark, (x, y) => drawSpark(ctx, x * t, y * t, t, size))
+    forEachWrapped(maze, drawn.spark, (x, y) => drawSpark(ctx, x * t, y * t, t, size))
   }
   ctx.restore()
 }
@@ -175,10 +175,11 @@ export function render(ctx: CanvasRenderingContext2D, state: GameState | null, v
   if (view.screen === 'title' || !state) {
     drawTitle(ctx, view, width)
   } else {
+    const drawn = drawnPositions(state, view.motion)
     drawHud(ctx, state, view, width)
-    drawBoard(ctx, state, view.scale)
+    drawBoard(ctx, state, view.scale, drawn)
     if (view.aiOverlay && state.phase === 'playing' && (view.screen === 'playing' || view.screen === 'paused')) {
-      drawAiOverlay(ctx, state, view.scale)
+      drawAiOverlay(ctx, state, view.scale, drawn)
     }
     if (view.screen !== 'playing') drawOverlay(ctx, state, view, width)
   }

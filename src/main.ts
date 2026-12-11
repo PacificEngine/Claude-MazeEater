@@ -4,6 +4,7 @@ import { createGame, steerSparkInGame, stepGame, STEP_SECONDS, type GameState } 
 import type { Difficulty } from './core/glitch/tuning'
 import { MAZES } from './core/mazes'
 import { bindInput } from './input'
+import { positionsOf, type Positions } from './render/actors'
 import { HUD_BOTTOM_ROWS, HUD_TOP_ROWS } from './render/palette'
 import { render, type Screen, type View } from './render/renderer'
 import { TITLE_DIFFICULTIES, titleDifficultyAt } from './render/screens'
@@ -58,6 +59,7 @@ let gameOverAt = 0
 let cssTile = 1
 let accumulator = 0
 let lastFrame: number | null = null
+let previous: Positions | null = null
 
 audio.setMuted(muted)
 
@@ -80,6 +82,7 @@ function view(): View {
     muted,
     newHigh,
     aiOverlay,
+    motion: screen === 'playing' && previous ? { previous, alpha: Math.min(Math.max(accumulator / STEP_SECONDS, 0), 1) } : null,
   }
 }
 
@@ -98,6 +101,7 @@ function setScreen(next: Screen): void {
   screen = next
   lastFrame = null
   accumulator = 0
+  previous = null
   syncButtons()
 }
 
@@ -261,6 +265,7 @@ function advance(state: GameState, seconds: number): void {
   accumulator += seconds
   let steps = 0
   while (accumulator + FRAME_SLACK_SECONDS >= STEP_SECONDS && steps < MAX_STEPS_PER_FRAME) {
+    previous = positionsOf(state)
     for (const e of stepGame(state)) audio.play(e)
     accumulator -= STEP_SECONDS
     steps += 1
