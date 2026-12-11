@@ -171,13 +171,24 @@ export function planTrap(
     return true
   }
 
+  const hunterTime = (k: number, tile: number) => hunterTimes[k]!.get(keys[tile]!) ?? Infinity
+  const leftAfter = team.map(() => new Map<number, number>())
+  for (const spot of border) {
+    const steps = measureSteps(adjacent, layout.queue, spot, layout.steps)
+    team.forEach((_, k) => {
+      const arrive = hunterTime(k, spot)
+      if (arrive >= sparkTimes[spot]!) return
+      for (let t = 0; t < keys.length; t++) wins[t] = sparkTimes[t]! <= arrive + steps[t]! / hunterTilesPerSecond ? 1 : 0
+      leftAfter[k]!.set(spot, flood(layout, adjacent, start, 1, Infinity))
+    })
+  }
+
   let bits = 0
   const options = team.map((h, k) => {
-    const times = hunterTimes[k]!
-    const time = (tile: number) => times.get(keys[tile]!) ?? Infinity
-    const spots = border
-      .filter((t) => time(t) < sparkTimes[t]!)
-      .sort((a, b) => time(a) - time(b) || a - b)
+    const time = (tile: number) => hunterTime(k, tile)
+    const left = leftAfter[k]!
+    const spots = [...left.keys()]
+      .sort((a, b) => left.get(a)! - left.get(b)! || time(a) - time(b) || a - b)
       .slice(0, MAX_SPOTS)
     return [...spots, CHASE].map((spot): Option => {
       const target = spot === CHASE ? start : spot

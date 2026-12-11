@@ -1,7 +1,9 @@
 import { it } from 'vitest'
-import { DIRECTIONS, type Direction, type Tile } from '../src/core/direction'
+import { DIRECTIONS, opposite, type Direction, type Tile } from '../src/core/direction'
 import { createGame, steerSparkInGame, stepGame, STEP_SECONDS, type GameState } from '../src/core/game'
-import type { Difficulty } from '../src/core/glitch/tuning'
+import { glitchArrival, sparkArrival } from '../src/core/glitch/arrival'
+import { safeArea } from '../src/core/glitch/trap'
+import { sparkSpeed, tuningFor, waveMode, type Difficulty } from '../src/core/glitch/tuning'
 import { exits, neighbour, tileKey } from '../src/core/maze'
 import { occupiedTile } from '../src/core/movement'
 import { distancesFrom } from '../src/core/paths'
@@ -10,6 +12,8 @@ import { createRng, type Rng } from '../src/core/rng'
 const SEEDS = Array.from({ length: 20 }, (_, i) => i + 1)
 const DIFFICULTIES: Difficulty[] = ['easy', 'medium', 'hard']
 const CAP_SECONDS = 120
+const FULL_GAME_CAP_SECONDS = 1200
+const WARM_UP_SEED = 1
 const SAFE_STEPS = 4
 const CELL_GOAL_STEPS = 6
 const SECOND_BEST_CHANCE = 0.1
@@ -33,7 +37,9 @@ function nearest(keys: Iterable<string>, dist: Map<string, number>): string | nu
   return best
 }
 
-function chooseDirection(state: GameState, rng: Rng): Direction | null {
+type Bot = { name: string; decide: (state: GameState, rng: Rng) => Direction | null; everyTile: boolean }
+
+function greedyDirection(state: GameState, rng: Rng): Direction | null {
   const { maze, spark } = state
   const options = exits(maze, spark.tile, OUTSIDE_BOX)
   if (options.length === 0) return null
@@ -64,25 +70,92 @@ function chooseDirection(state: GameState, rng: Rng): Direction | null {
   return rng.pick(group)
 }
 
-function survivalSeconds(difficulty: Difficulty, seed: number, stepTimes: number[]): number {
+function upcomingTile(state: GameState): Tile {
+  const { spark } = state
+  return spark.progress === 0 ? spark.tile : neighbour(state.maze, spark.tile, spark.dir)
+}
+
+function evasiveDirection(state: GameState, rng: Rng): Direction | null {
+  const { maze, spark } = state
+  const at = upcomingTile(state)
+  const v = sparkSpeed(state.level)
+  const hunterTilesPerSecond = tuningFor(state.difficulty, state.level).glitchSpeed * v
+  const margin = 0.5 / v + 0.5 / hunterTilesPerSecond
+  const glitchTimes = state.glitches
+    .filter((g) => g.mode === 'active')
+    .map((g) => new Map([...glitchArrival(maze, g, hunterTilesPerSecond)].map(([key, t]) => [key, t - margin])))
+  const earliestGlitch = (key: string) => Math.min(Infinity, ...glitchTimes.map((times) => times.get(key) ?? Infinity))
+  const toAt = spark.progress === 0 ? 0 : (1 - spark.progress) / v
+  const back = spark.moving ? opposite(spark.dir) : null
+  const rate = (dir: Direction, next: Tile, offset: number) => {
+    const fromNext = sparkArrival(maze, { tile: next, dir, progress: 0, moving: false }, v)
+    const sparkTimes = new Map([...fromNext].map(([key, t]) => [key, t + offset]))
+    const toBits = distancesFrom(maze, next, OUTSIDE_BOX)
+    const bitKey = nearest(state.bits, toBits)
+    return {
+      dir,
+      area: safeArea(maze, next, sparkTimes, glitchTimes).size,
+      bitSteps: bitKey === null ? Infinity : toBits.get(bitKey)!,
+    }
+  }
+  const atIsSafe = toAt <= earliestGlitch(tileKey(at))
+  const forward = atIsSafe
+    ? exits(maze, at, OUTSIDE_BOX)
+        .filter((dir) => dir !== back)
+        .map((dir) => rate(dir, neighbour(maze, at, dir), toAt + 1 / v))
+    : []
+  const cornered = forward.every((r) => r.area === 0)
+  const turnBack =
+    cornered && back !== null
+      ? [spark.progress === 0 ? rate(back, neighbour(maze, at, back), 1 / v) : rate(back, spark.tile, spark.progress / v)]
+      : []
+  const ranked = [...forward, ...turnBack]
+  if (ranked.length === 0) return null
+  const largest = Math.max(...ranked.map((r) => r.area))
+  const safest = ranked.filter((r) => r.area === largest)
+  const closest = Math.min(...safest.map((r) => r.bitSteps))
+  return rng.pick(safest.filter((r) => r.bitSteps === closest)).dir
+}
+
+const BOTS: Bot[] = [
+  { name: 'greedy', decide: greedyDirection, everyTile: false },
+  { name: 'evasive', decide: evasiveDirection, everyTile: true },
+]
+
+function inChase(state: GameState): boolean {
+  return state.phase === 'playing' && state.overchargeLeft <= 0 && waveMode(state.difficulty, state.waveClock) === 'chase'
+}
+
+function play(difficulty: Difficulty, seed: number, bot: Bot, stepTimes: number[] | null, untilGameOver: boolean): number {
   const state = createGame(difficulty, seed)
   const rng = createRng(seed)
+  let chaseSteps = 0
   let playingSteps = 0
-  const maxPlayingSteps = Math.round(CAP_SECONDS / STEP_SECONDS)
-  while (playingSteps < maxPlayingSteps) {
-    if (state.phase === 'gameOver') break
+  let decidedAt: string | null = null
+  const maxChaseSteps = Math.round(CAP_SECONDS / STEP_SECONDS)
+  const maxPlayingSteps = Math.round(FULL_GAME_CAP_SECONDS / STEP_SECONDS)
+  while (state.phase !== 'gameOver' && playingSteps < maxPlayingSteps && (untilGameOver || chaseSteps < maxChaseSteps)) {
     const playing = state.phase === 'playing'
-    if (playing && state.spark.progress === 0) {
-      const dir = chooseDirection(state, rng)
+    const upcoming = playing ? tileKey(upcomingTile(state)) : null
+    if (playing && bot.everyTile) {
+      if (upcoming !== decidedAt || !state.spark.moving) {
+        const dir = bot.decide(state, rng)
+        if (dir) steerSparkInGame(state, dir)
+        decidedAt = tileKey(upcomingTile(state))
+      }
+    } else if (playing && state.spark.progress === 0) {
+      const dir = bot.decide(state, rng)
       if (dir) steerSparkInGame(state, dir)
     }
+    const chasing = inChase(state)
     const started = performance.now()
     const events = stepGame(state)
-    stepTimes.push(performance.now() - started)
+    stepTimes?.push(performance.now() - started)
     if (playing) playingSteps++
-    if (events.includes('death')) break
+    if (chasing) chaseSteps++
+    if (events.includes('death') && !untilGameOver) break
   }
-  return playingSteps * STEP_SECONDS
+  return chaseSteps * STEP_SECONDS
 }
 
 function mean(values: number[]): number {
@@ -100,19 +173,23 @@ function percentile(values: number[], p: number): number {
   return sorted[Math.min(sorted.length - 1, Math.ceil(p * sorted.length) - 1)]!
 }
 
-it('plays the scripted bot on every difficulty and prints the survival baseline', () => {
-  survivalSeconds('hard', 0, [])
+it('plays both scripted bots on every difficulty and prints Chase time until the first death', () => {
+  for (const bot of BOTS) play('hard', WARM_UP_SEED, bot, null, true)
+  const header = 'bot'.padEnd(9) + 'difficulty'.padEnd(10) + ['mean s', 'median s', 'min s', 'max s'].map((h) => h.padStart(10)).join('')
   const rows: string[] = []
-  let hardStepTimes: number[] = []
-  for (const difficulty of DIFFICULTIES) {
-    const stepTimes: number[] = []
-    const survival = SEEDS.map((seed) => survivalSeconds(difficulty, seed, stepTimes))
-    if (difficulty === 'hard') hardStepTimes = stepTimes
-    const cells = [mean(survival), median(survival), Math.min(...survival), Math.max(...survival)]
-    rows.push(difficulty.padEnd(10) + cells.map((v) => v.toFixed(1).padStart(10)).join(''))
+  const hardStepTimes: number[] = []
+  const hardSeeds: string[] = []
+  for (const bot of BOTS) {
+    for (const difficulty of DIFFICULTIES) {
+      const stepTimes = difficulty === 'hard' ? hardStepTimes : null
+      const chase = SEEDS.map((seed) => play(difficulty, seed, bot, stepTimes, false))
+      if (difficulty === 'hard') hardSeeds.push(bot.name.padEnd(9) + chase.map((v) => v.toFixed(1)).join(' '))
+      const cells = [mean(chase), median(chase), Math.min(...chase), Math.max(...chase)]
+      rows.push(bot.name.padEnd(9) + difficulty.padEnd(10) + cells.map((v) => v.toFixed(1).padStart(10)).join(''))
+    }
   }
-  const header = 'difficulty'.padEnd(10) + ['mean s', 'median s', 'min s', 'max s'].map((h) => h.padStart(10)).join('')
-  console.log(['Baseline', header, ...rows].join('\n'))
+  console.log(['Chase seconds until the first death', header, ...rows].join('\n'))
+  console.log(['Hard Chase seconds per seed ' + SEEDS.join(' '), ...hardSeeds].join('\n'))
   console.log(
     `Hard stepGame ms: mean ${mean(hardStepTimes).toFixed(4)}, p99 ${percentile(hardStepTimes, 0.99).toFixed(4)}, worst ${Math.max(...hardStepTimes).toFixed(4)}`,
   )

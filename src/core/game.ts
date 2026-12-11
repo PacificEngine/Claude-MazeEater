@@ -371,12 +371,12 @@ function targetFor(state: GameState, g: Glitch, sparkTile: Tile, plan: StepPlan)
 function planStep(state: GameState): StepPlan {
   const { maze, spark } = state
   const sparkTile = occupiedTile(maze, spark)
-  const hard = state.difficulty === 'hard'
-  const hardFright = hard && state.glitches.some((g) => g.mode === 'frightened')
+  const hardFright = state.difficulty === 'hard' && state.glitches.some((g) => g.mode === 'frightened')
+  const team = hardTeamPlan(state)
   return {
-    team: hardTeamPlan(state),
+    team,
     regroup: hardFright ? regroupPoint(maze, sparkTile) : null,
-    nearSpark: hard && nearCube(state) ? tilesWithin(maze, sparkTile, BACK_OFF_STEPS) : null,
+    nearSpark: team && nearCube(state) ? tilesWithin(maze, sparkTile, BACK_OFF_STEPS) : null,
   }
 }
 

@@ -4,5 +4,6 @@ export default defineConfig({
   test: {
     include: ['scripts/**/*.bot.ts'],
     testTimeout: 600000,
+    silent: false,
   },
 })
