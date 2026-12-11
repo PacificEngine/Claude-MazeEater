@@ -1,7 +1,6 @@
 import { DIRECTIONS, type Direction, type Tile } from '../direction'
-import { neighbour, tileKey, type Maze } from '../maze'
-import type { GlitchId } from './cast'
-import { GLITCH_ORDER } from './cast'
+import { neighbour, type Maze } from '../maze'
+import { GLITCH_ORDER, type GlitchId } from './cast'
 import type { ArrivalTimes } from './arrival'
 import { adjacencyFor } from './graph'
 import type { Choice } from './steering'
@@ -130,12 +129,16 @@ export function steerShadow(
   const s = scratchFor(maze)
   const options = DIRECTIONS.filter((d) => c.options.includes(d))
   const nexts = options.map((d) => neighbour(maze, c.glitch.tile, d))
-  const outside = nexts.map((n) => !reach.has(tileKey(n)))
+  const outside = nexts.map((n) => !reach.has(s.keys[indexOf(maze, n)]!))
   const anyOutside = outside.includes(true)
   measure(adjacent, s.queue, indexOf(maze, target), s.toTarget)
   const primary = options.map((_, i) => {
-    if (anyOutside) return outside[i]! ? (s.toTarget[indexOf(maze, nexts[i]!)]! >= 0 ? s.toTarget[indexOf(maze, nexts[i]!)]! : UNREACHABLE) : Infinity
-    return -(sparkTimes.get(tileKey(nexts[i]!)) ?? Infinity)
+    const key = s.keys[indexOf(maze, nexts[i]!)]!
+    if (anyOutside) {
+      const steps = s.toTarget[indexOf(maze, nexts[i]!)]!
+      return outside[i]! ? (steps >= 0 ? steps : UNREACHABLE) : Infinity
+    }
+    return -(sparkTimes.get(key) ?? Infinity)
   })
   const spread = options.map(() => 0)
   for (const other of others) {

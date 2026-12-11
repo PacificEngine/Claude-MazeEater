@@ -386,10 +386,10 @@ function planStep(state: GameState): StepPlan {
   const sparkTile = occupiedTile(maze, spark)
   const team = hardTeamPlan(state)
   const nearSpark = team && nearCube(state) ? tilesWithin(maze, sparkTile, BACK_OFF_STEPS) : null
-  const frightened = state.difficulty === 'hard' ? state.glitches.filter((g) => g.mode === 'frightened') : []
-  if (frightened.length === 0) return { team, reach: null, sparkTimes: null, shadow: null, nearSpark }
+  if (state.difficulty !== 'hard' || state.overchargeLeft <= 0) return { team, reach: null, sparkTimes: null, shadow: null, nearSpark }
   const sparkTimes = sparkArrival(maze, spark, sparkSpeed(level))
   const reach = sparkReach(sparkTimes, state.overchargeLeft)
+  const frightened = state.glitches.filter((g) => g.mode === 'frightened')
   const shadow = shadowTargets(maze, frightened.map((g) => ({ id: g.id, tile: occupiedTile(maze, g) })), reach)
   return { team, reach, sparkTimes, shadow, nearSpark }
 }
@@ -428,9 +428,10 @@ function tilesWithin(maze: Maze, from: Tile, steps: number): Set<string> {
 }
 
 function buildInsight({ team, reach }: StepPlan): AiInsight {
-  if (!team) return { ...emptyInsight(), reach: reach ?? new Set() }
+  const shaded = reach ?? new Set<string>()
+  if (!team) return { ...emptyInsight(), reach: shaded }
   const roles = new Map([...team.roles].map(([id, role]) => [id, role.kind] as const))
-  return { roles, safeArea: team.safeArea, reach: reach ?? new Set() }
+  return { roles, safeArea: team.safeArea, reach: shaded }
 }
 
 function activeTarget(state: GameState, g: Glitch, sparkTile: Tile, plan: StepPlan): Tile {

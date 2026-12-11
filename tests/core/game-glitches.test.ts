@@ -118,12 +118,33 @@ describe('Glitch lifecycle', () => {
     ])
     const state = createGameFromMaze('hard', maze, 1)
     const chaser = state.glitches[0]!
-    Object.assign(chaser, { mode: 'active', tile: { x: 9, y: 1 }, dir: 'left', moving: true })
+    Object.assign(chaser, { mode: 'active', tile: { x: 7, y: 1 }, dir: 'left', moving: true })
     state.waveClock = 10
     stepGame(state)
     const sparkTile = occupiedTile(maze, state.spark)
     expect(chaser.target).not.toEqual(sparkTile)
     expect(distancesFrom(maze, chaser.target!, { throughDoor: false }).get(tileKey(sparkTile))).toBe(2)
+  })
+
+  it('keeps a Hard cut-off Glitch on its spot when Spark is next to a cube', () => {
+    const maze = parseMaze([
+      '###############',
+      '#...o.S.....G.#',
+      '############-##',
+      '###########HHH#',
+      '###############',
+    ])
+    const state = createGameFromMaze('hard', maze, 1)
+    state.spark = { tile: { x: 6, y: 1 }, dir: 'left', progress: 0, moving: false, queued: null }
+    Object.assign(state.glitches[0]!, { mode: 'active', tile: { x: 7, y: 1 }, dir: 'left', moving: true })
+    Object.assign(state.glitches[1]!, { mode: 'active', tile: { x: 1, y: 1 }, dir: 'right', moving: true })
+    state.waveClock = 10
+    stepGame(state)
+    const cutOff = state.glitches[0]!
+    expect(nearCube(state)).toBe(true)
+    expect(state.insight.roles.get(cutOff.id)).toBe('cutOff')
+    expect(cutOff.target).toEqual({ x: 7, y: 1 })
+    expect(distancesFrom(maze, cutOff.target!, { throughDoor: false }).get(tileKey(occupiedTile(maze, state.spark)))).toBe(1)
   })
 
   it("spreads frightened Hard Glitches outside Spark's shrinking reach", () => {
