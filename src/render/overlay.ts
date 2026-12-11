@@ -1,6 +1,7 @@
 import type { Tile } from '../core/direction'
 import type { GameState } from '../core/game'
 import type { TrapRole } from '../core/glitch/trap'
+import type { Maze } from '../core/maze'
 import { actorCenter, forEachWrapped } from './actors'
 import { COLORS, GLITCH_COLORS, HUD_TOP_ROWS } from './palette'
 import { glowText } from './screens'
@@ -50,25 +51,11 @@ function drawTargetLine(ctx: CanvasRenderingContext2D, from: { x: number; y: num
   ctx.stroke()
 }
 
-function drawSafeArea(ctx: CanvasRenderingContext2D, safeArea: Set<string>, t: number): void {
+function shadeTiles(ctx: CanvasRenderingContext2D, maze: Maze, tiles: Set<number>, color: string, alpha: number, t: number): void {
   ctx.save()
-  ctx.globalAlpha = SAFE_AREA_ALPHA
-  ctx.fillStyle = COLORS.spark
-  for (const key of safeArea) {
-    const [x, y] = key.split(',').map(Number) as [number, number]
-    ctx.fillRect(x * t, y * t, t, t)
-  }
-  ctx.restore()
-}
-
-function drawReach(ctx: CanvasRenderingContext2D, reach: Set<string>, t: number): void {
-  ctx.save()
-  ctx.globalAlpha = REACH_ALPHA
-  ctx.fillStyle = COLORS.text
-  for (const key of reach) {
-    const [x, y] = key.split(',').map(Number) as [number, number]
-    ctx.fillRect(x * t, y * t, t, t)
-  }
+  ctx.globalAlpha = alpha
+  ctx.fillStyle = color
+  for (const i of tiles) ctx.fillRect((i % maze.width) * t, Math.floor(i / maze.width) * t, t, t)
   ctx.restore()
 }
 
@@ -81,8 +68,8 @@ export function drawAiOverlay(ctx: CanvasRenderingContext2D, state: GameState, s
   ctx.rect(0, 0, maze.width * t, maze.height * t)
   ctx.clip()
   ctx.globalAlpha = OVERLAY_ALPHA
-  drawSafeArea(ctx, insight.safeArea, t)
-  drawReach(ctx, insight.reach, t)
+  shadeTiles(ctx, maze, insight.safeArea, COLORS.spark, SAFE_AREA_ALPHA, t)
+  shadeTiles(ctx, maze, insight.reach, COLORS.text, REACH_ALPHA, t)
   for (const g of state.glitches) {
     if (!g.target) continue
     const color = GLITCH_COLORS[g.id]

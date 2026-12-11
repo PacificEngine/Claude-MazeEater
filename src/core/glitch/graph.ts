@@ -1,4 +1,4 @@
-import { DELTA, DIRECTIONS } from '../direction'
+import { DELTA, DIRECTIONS, type Tile } from '../direction'
 import { isWalkable, type Maze } from '../maze'
 
 const adjacencies = new WeakMap<Maze, Int32Array>()
@@ -21,4 +21,8 @@ export function adjacencyFor(maze: Maze): Int32Array {
   }
   adjacencies.set(maze, adjacent)
   return adjacent
+}
+
+export function tileIndex(maze: Maze, tile: Tile): number {
+  return tile.y * maze.width + tile.x
 }

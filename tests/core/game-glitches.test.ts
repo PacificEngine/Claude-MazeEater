@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { opposite } from '../../src/core/direction'
 import { parseMaze, tileKey } from '../../src/core/maze'
 import { createGame, createGameFromMaze, nearCube, stepGame, STEP_SECONDS, type GlitchMode } from '../../src/core/game'
+import { tileIndex } from '../../src/core/glitch/graph'
 import { waveMode } from '../../src/core/glitch/tuning'
 import { occupiedTile } from '../../src/core/movement'
 import { distancesFrom } from '../../src/core/paths'
@@ -95,10 +96,10 @@ describe('Glitch lifecycle', () => {
     expect(nearCube(state)).toBe(false)
     expect([...roles.values()]).toContain('chase')
     for (const g of state.glitches.filter((g) => roles.get(g.id) === 'cutOff')) {
-      expect(safeArea.has(tileKey(g.target!))).toBe(false)
+      expect(safeArea.has(tileIndex(state.maze, g.target!))).toBe(false)
       expect(g.target).not.toEqual(sparkTile)
     }
-    expect(safeArea.has(tileKey(state.spark.tile))).toBe(true)
+    expect(safeArea.has(tileIndex(state.maze, state.spark.tile))).toBe(true)
 
     for (const g of state.glitches) g.mode = 'frightened'
     state.overchargeLeft = 5
@@ -159,7 +160,7 @@ describe('Glitch lifecycle', () => {
     stepGame(state)
     const { reach } = state.insight
     const targets = frightened.map((g) => g.target!)
-    for (const target of targets) expect(reach.has(tileKey(target))).toBe(false)
+    for (const target of targets) expect(reach.has(tileIndex(state.maze, target))).toBe(false)
     expect(new Set(targets.map(tileKey)).size).toBe(targets.length)
 
     while (state.overchargeLeft >= 1) stepGame(state)

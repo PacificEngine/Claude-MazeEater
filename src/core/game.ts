@@ -29,7 +29,7 @@ export type Phase = 'playing' | 'dying' | 'levelClear' | 'gameOver'
 
 type StepPlan = {
   team: TrapPlan | null
-  reach: Set<string> | null
+  reach: Set<number> | null
   sparkTimes: ArrivalTimes | null
   shadow: Map<GlitchId, Tile> | null
   nearSpark: Set<string> | null
@@ -37,8 +37,8 @@ type StepPlan = {
 
 export type AiInsight = {
   roles: Map<GlitchId, TrapRole['kind']>
-  safeArea: Set<string>
-  reach: Set<string>
+  safeArea: Set<number>
+  reach: Set<number>
 }
 
 export type GameState = {
@@ -428,7 +428,7 @@ function tilesWithin(maze: Maze, from: Tile, steps: number): Set<string> {
 }
 
 function buildInsight({ team, reach }: StepPlan): AiInsight {
-  const shaded = reach ?? new Set<string>()
+  const shaded = reach ?? new Set<number>()
   if (!team) return { ...emptyInsight(), reach: shaded }
   const roles = new Map([...team.roles].map(([id, role]) => [id, role.kind] as const))
   return { roles, safeArea: team.safeArea, reach: shaded }

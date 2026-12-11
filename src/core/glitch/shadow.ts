@@ -2,7 +2,7 @@ import { DIRECTIONS, type Direction, type Tile } from '../direction'
 import { neighbour, type Maze } from '../maze'
 import { GLITCH_ORDER, type GlitchId } from './cast'
 import type { ArrivalTimes } from './arrival'
-import { adjacencyFor } from './graph'
+import { adjacencyFor, tileIndex } from './graph'
 import type { Choice } from './steering'
 
 export const SPREAD_STEPS = 4
@@ -10,7 +10,6 @@ export const SPREAD_STEPS = 4
 const UNREACHABLE = 1e6
 
 type Scratch = {
-  keys: string[]
   queue: Int32Array
   inReach: Uint8Array
   own: Int32Array
@@ -25,10 +24,7 @@ function scratchFor(maze: Maze): Scratch {
   const cached = scratches.get(maze)
   if (cached) return cached
   const tiles = maze.width * maze.height
-  const keys: string[] = []
-  for (let i = 0; i < tiles; i++) keys.push(`${i % maze.width},${Math.floor(i / maze.width)}`)
   const scratch = {
-    keys,
     queue: new Int32Array(tiles),
     inReach: new Uint8Array(tiles),
     own: new Int32Array(tiles),
@@ -57,25 +53,21 @@ function measure(adjacent: Int32Array, queue: Int32Array, from: number, out: Int
   }
 }
 
-function indexOf(maze: Maze, tile: Tile): number {
-  return tile.y * maze.width + tile.x
-}
-
-export function sparkReach(sparkTimes: ArrivalTimes, seconds: number): Set<string> {
-  const reach = new Set<string>()
-  for (const [key, time] of sparkTimes) if (time <= seconds) reach.add(key)
+export function sparkReach(sparkTimes: ArrivalTimes, seconds: number): Set<number> {
+  const reach = new Set<number>()
+  for (let t = 0; t < sparkTimes.length; t++) if (sparkTimes[t]! <= seconds) reach.add(t)
   return reach
 }
 
 export function shadowTargets(
   maze: Maze,
   frightened: { id: GlitchId; tile: Tile }[],
-  reach: Set<string>,
+  reach: Set<number>,
 ): Map<GlitchId, Tile> {
   const adjacent = adjacencyFor(maze)
   const s = scratchFor(maze)
   const tiles = maze.width * maze.height
-  for (let t = 0; t < tiles; t++) s.inReach[t] = reach.has(s.keys[t]!) ? 1 : 0
+  for (let t = 0; t < tiles; t++) s.inReach[t] = reach.has(t) ? 1 : 0
   const rim: number[] = []
   for (let t = 0; t < tiles; t++) {
     if (s.inReach[t]) continue
@@ -91,7 +83,7 @@ export function shadowTargets(
   const takenIndexes: number[] = []
   const ordered = GLITCH_ORDER.map((id) => frightened.find((g) => g.id === id)).filter((g) => g !== undefined)
   for (const g of ordered) {
-    measure(adjacent, s.queue, indexOf(maze, g.tile), s.own)
+    measure(adjacent, s.queue, tileIndex(maze, g.tile), s.own)
     let best = -1
     let bestSteps = Infinity
     let fallback = -1
@@ -119,7 +111,7 @@ export function shadowTargets(
 
 export function steerShadow(
   c: Choice,
-  reach: Set<string>,
+  reach: Set<number>,
   sparkTimes: ArrivalTimes,
   target: Tile,
   others: Tile[],
@@ -128,23 +120,22 @@ export function steerShadow(
   const adjacent = adjacencyFor(maze)
   const s = scratchFor(maze)
   const options = DIRECTIONS.filter((d) => c.options.includes(d))
-  const nexts = options.map((d) => neighbour(maze, c.glitch.tile, d))
-  const outside = nexts.map((n) => !reach.has(s.keys[indexOf(maze, n)]!))
+  const nexts = options.map((d) => tileIndex(maze, neighbour(maze, c.glitch.tile, d)))
+  const outside = nexts.map((n) => !reach.has(n))
   const anyOutside = outside.includes(true)
-  measure(adjacent, s.queue, indexOf(maze, target), s.toTarget)
+  measure(adjacent, s.queue, tileIndex(maze, target), s.toTarget)
   const primary = options.map((_, i) => {
-    const key = s.keys[indexOf(maze, nexts[i]!)]!
     if (anyOutside) {
-      const steps = s.toTarget[indexOf(maze, nexts[i]!)]!
+      const steps = s.toTarget[nexts[i]!]!
       return outside[i]! ? (steps >= 0 ? steps : UNREACHABLE) : Infinity
     }
-    return -(sparkTimes.get(key) ?? Infinity)
+    return -sparkTimes[nexts[i]!]!
   })
   const spread = options.map(() => 0)
   for (const other of others) {
-    measure(adjacent, s.queue, indexOf(maze, other), s.toOther)
+    measure(adjacent, s.queue, tileIndex(maze, other), s.toOther)
     nexts.forEach((n, i) => {
-      const steps = s.toOther[indexOf(maze, n)]!
+      const steps = s.toOther[n]!
       spread[i] = spread[i]! + (steps >= 0 ? steps : UNREACHABLE)
     })
   }

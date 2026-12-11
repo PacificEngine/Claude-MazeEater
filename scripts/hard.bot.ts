@@ -2,6 +2,7 @@ import { it } from 'vitest'
 import { DIRECTIONS, opposite, type Direction, type Tile } from '../src/core/direction'
 import { createGame, steerSparkInGame, stepGame, STEP_SECONDS, type GameState } from '../src/core/game'
 import { glitchArrival, sparkArrival } from '../src/core/glitch/arrival'
+import { tileIndex } from '../src/core/glitch/graph'
 import { safeArea } from '../src/core/glitch/trap'
 import { sparkSpeed, tuningFor, waveMode, type Difficulty } from '../src/core/glitch/tuning'
 import { exits, neighbour, tileKey } from '../src/core/maze'
@@ -83,13 +84,13 @@ function evasiveDirection(state: GameState, rng: Rng): Direction | null {
   const margin = 0.5 / v + 0.5 / hunterTilesPerSecond
   const glitchTimes = state.glitches
     .filter((g) => g.mode === 'active' || g.mode === 'leaving')
-    .map((g) => new Map([...glitchArrival(maze, g, hunterTilesPerSecond)].map(([key, t]) => [key, t - margin])))
-  const earliestGlitch = (key: string) => Math.min(Infinity, ...glitchTimes.map((times) => times.get(key) ?? Infinity))
+    .map((g) => glitchArrival(maze, g, hunterTilesPerSecond).map((t) => t - margin))
+  const earliestGlitch = (tile: Tile) => Math.min(Infinity, ...glitchTimes.map((times) => times[tileIndex(maze, tile)]!))
   const toAt = spark.progress === 0 ? 0 : (1 - spark.progress) / v
   const back = spark.moving ? opposite(spark.dir) : null
   const rate = (dir: Direction, next: Tile, offset: number) => {
     const fromNext = sparkArrival(maze, { tile: next, dir, progress: 0, moving: false }, v)
-    const sparkTimes = new Map([...fromNext].map(([key, t]) => [key, t + offset]))
+    const sparkTimes = fromNext.map((t) => t + offset)
     const toBits = distancesFrom(maze, next, OUTSIDE_BOX)
     const bitKey = nearest(state.bits, toBits)
     return {
@@ -98,7 +99,7 @@ function evasiveDirection(state: GameState, rng: Rng): Direction | null {
       bitSteps: bitKey === null ? Infinity : toBits.get(bitKey)!,
     }
   }
-  const atIsSafe = toAt <= earliestGlitch(tileKey(at))
+  const atIsSafe = toAt <= earliestGlitch(at)
   const forward = atIsSafe
     ? exits(maze, at, OUTSIDE_BOX)
         .filter((dir) => dir !== back)

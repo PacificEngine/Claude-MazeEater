@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { Direction, Tile } from '../../src/core/direction'
-import { parseMaze, tileKey } from '../../src/core/maze'
+import { parseMaze } from '../../src/core/maze'
 import { glitchArrival, sparkArrival } from '../../src/core/glitch/arrival'
 import type { GlitchId } from '../../src/core/glitch/cast'
+import { tileIndex } from '../../src/core/glitch/graph'
 import { holdBack, planTrap, safeArea } from '../../src/core/glitch/trap'
 
 const T_JUNCTION = parseMaze([
@@ -21,7 +22,7 @@ describe('Hard team trap', () => {
     const maze = parseMaze(['#########', '#S.....G#', '#########'])
     const spark = sparkArrival(maze, sparkIn(2, 1, 'left'), 1)
     const glitch = glitchArrival(maze, hunter('triangle', 6, 'left').actor, 1)
-    expect(safeArea(maze, { x: 2, y: 1 }, spark, [glitch])).toEqual(new Set(['1,1', '2,1', '3,1', '4,1']))
+    expect(safeArea(maze, { x: 2, y: 1 }, spark, [glitch])).toEqual(new Set([1, 2, 3, 4].map((x) => tileIndex(maze, { x, y: 1 }))))
   })
 
   it('seals both sides of a dead end with spots each Glitch wins, and never races for one it loses', () => {
@@ -33,7 +34,8 @@ describe('Hard team trap', () => {
     expect([...plan.roles.values()].some((r) => r.kind === 'chase')).toBe(true)
     for (const [id, role] of cutOffs) {
       const h = hunters.find((o) => o.id === id)!
-      expect(glitchArrival(T_JUNCTION, h.actor, 1).get(tileKey(role.tile))!).toBeLessThan(sparkTimes.get(tileKey(role.tile))!)
+      const spot = tileIndex(T_JUNCTION, role.tile)
+      expect(glitchArrival(T_JUNCTION, h.actor, 1)[spot]!).toBeLessThan(sparkTimes[spot]!)
     }
     expect(cutOffs.some(([, r]) => r.tile.y === 1 && r.tile.x < 5)).toBe(true)
     expect(cutOffs.some(([, r]) => r.tile.y === 1 && r.tile.x > 5)).toBe(true)

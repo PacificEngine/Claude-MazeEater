@@ -1,13 +1,13 @@
 import { DELTA, type Tile } from '../direction'
-import { type Maze, tileKey } from '../maze'
+import type { Maze } from '../maze'
 import type { Actor } from '../movement'
 import { type ArrivalTimes, glitchArrival, sparkArrival } from './arrival'
 import { GLITCH_ORDER, type GlitchId } from './cast'
-import { adjacencyFor } from './graph'
+import { adjacencyFor, tileIndex } from './graph'
 
 export type TrapRole = { kind: 'chase' } | { kind: 'cutOff'; tile: Tile }
 
-export type TrapPlan = { roles: Map<GlitchId, TrapRole>; safeArea: Set<string> }
+export type TrapPlan = { roles: Map<GlitchId, TrapRole>; safeArea: Set<number> }
 
 export type Hunter = { id: GlitchId; actor: Actor & { turningBack: boolean } }
 
@@ -16,7 +16,6 @@ const CHASE = -1
 const LAST_STAMP = 0xffffffff
 
 type Layout = {
-  keys: string[]
   queue: Int32Array
   seen: Uint32Array
   stamp: number
@@ -24,6 +23,7 @@ type Layout = {
   steps: Float64Array
   stepsBack: Float64Array
   sparkTimes: Float64Array
+  hunterTimes: Float64Array[]
 }
 
 const layouts = new WeakMap<Maze, Layout>()
@@ -32,12 +32,7 @@ function layoutFor(maze: Maze): Layout {
   const cached = layouts.get(maze)
   if (cached) return cached
   const tiles = maze.width * maze.height
-  const keys: string[] = []
-  for (let y = 0; y < maze.height; y++) {
-    for (let x = 0; x < maze.width; x++) keys.push(tileKey({ x, y }))
-  }
   const layout = {
-    keys,
     queue: new Int32Array(tiles),
     seen: new Uint32Array(tiles),
     stamp: 0,
@@ -45,32 +40,32 @@ function layoutFor(maze: Maze): Layout {
     steps: new Float64Array(tiles),
     stepsBack: new Float64Array(tiles),
     sparkTimes: new Float64Array(tiles),
+    hunterTimes: GLITCH_ORDER.map(() => new Float64Array(tiles)),
   }
   layouts.set(maze, layout)
   return layout
 }
 
-function readTimes(layout: Layout, times: ArrivalTimes, into: Float64Array): void {
-  const { keys } = layout
-  for (let t = 0; t < keys.length; t++) into[t] = times.get(keys[t]!) ?? Infinity
-}
-
-function markSparkWins(layout: Layout, glitchTimes: ArrivalTimes[]): void {
-  const { keys, sparkTimes, wins } = layout
-  for (let t = 0; t < keys.length; t++) {
+function markSparkWins(layout: Layout, sparkTimes: ArrivalTimes, glitchTimes: ArrivalTimes[]): void {
+  const { wins } = layout
+  for (let t = 0; t < sparkTimes.length; t++) {
     let earliest = Infinity
-    for (const times of glitchTimes) earliest = Math.min(earliest, times.get(keys[t]!) ?? Infinity)
+    for (const times of glitchTimes) earliest = Math.min(earliest, times[t]!)
     wins[t] = sparkTimes[t]! <= earliest ? 1 : 0
   }
 }
 
-function flood(layout: Layout, adjacent: Int32Array, start: number, mask: number, limit: number): number {
-  const { queue, seen, wins } = layout
+function nextStamp(layout: Layout): number {
   if (layout.stamp === LAST_STAMP) {
-    seen.fill(0)
+    layout.seen.fill(0)
     layout.stamp = 0
   }
-  const stamp = ++layout.stamp
+  return ++layout.stamp
+}
+
+function flood(layout: Layout, adjacent: Int32Array, start: number, mask: number, limit: number): number {
+  const { queue, seen, wins } = layout
+  const stamp = nextStamp(layout)
   seen[start] = stamp
   if ((wins[start]! & mask) !== mask) return 0
   queue[0] = start
@@ -89,30 +84,34 @@ function flood(layout: Layout, adjacent: Int32Array, start: number, mask: number
   return count
 }
 
-function floodKeys(layout: Layout, count: number): Set<string> {
-  const out = new Set<string>()
-  for (let i = 0; i < count; i++) out.add(layout.keys[layout.queue[i]!]!)
+function floodTiles(layout: Layout, count: number): Set<number> {
+  const out = new Set<number>()
+  for (let i = 0; i < count; i++) out.add(layout.queue[i]!)
   return out
 }
 
-export function safeArea(maze: Maze, spark: Tile, sparkTimes: ArrivalTimes, glitchTimes: ArrivalTimes[]): Set<string> {
+export function safeArea(maze: Maze, spark: Tile, sparkTimes: ArrivalTimes, glitchTimes: ArrivalTimes[]): Set<number> {
   const layout = layoutFor(maze)
-  readTimes(layout, sparkTimes, layout.sparkTimes)
-  markSparkWins(layout, glitchTimes)
-  return floodKeys(layout, flood(layout, adjacencyFor(maze), spark.y * maze.width + spark.x, 1, Infinity))
+  markSparkWins(layout, sparkTimes, glitchTimes)
+  return floodTiles(layout, flood(layout, adjacencyFor(maze), tileIndex(maze, spark), 1, Infinity))
 }
 
 function borderOf(layout: Layout, adjacent: Int32Array, count: number): number[] {
-  const inside = new Set<number>()
-  for (let i = 0; i < count; i++) inside.add(layout.queue[i]!)
-  const border = new Set<number>()
-  for (const tile of inside) {
+  const { queue, seen } = layout
+  const inside = nextStamp(layout)
+  const found = nextStamp(layout)
+  for (let i = 0; i < count; i++) seen[queue[i]!] = inside
+  const border: number[] = []
+  for (let i = 0; i < count; i++) {
+    const base = queue[i]! * 4
     for (let d = 0; d < 4; d++) {
-      const next = adjacent[tile * 4 + d]!
-      if (next >= 0 && !inside.has(next)) border.add(next)
+      const next = adjacent[base + d]!
+      if (next < 0 || seen[next] === inside || seen[next] === found) continue
+      seen[next] = found
+      border.push(next)
     }
   }
-  return [...border].sort((a, b) => a - b)
+  return border.sort((a, b) => a - b)
 }
 
 function measureSteps(adjacent: Int32Array, queue: Int32Array, from: number, steps: Float64Array): Float64Array {
@@ -147,15 +146,16 @@ export function planTrap(
   if (hunters.length === 0) return { roles: new Map(), safeArea: new Set() }
   const layout = layoutFor(maze)
   const adjacent = adjacencyFor(maze)
-  const { keys, sparkTimes, wins } = layout
+  const { wins } = layout
   const width = maze.width
-  const start = spark.tile.y * width + spark.tile.x
+  const tiles = width * maze.height
+  const start = tileIndex(maze, spark.tile)
   const team = [...hunters].sort((a, b) => GLITCH_ORDER.indexOf(a.id) - GLITCH_ORDER.indexOf(b.id))
-  readTimes(layout, sparkArrival(maze, spark, sparkTilesPerSecond), sparkTimes)
-  const hunterTimes = team.map((h) => glitchArrival(maze, h.actor, hunterTilesPerSecond))
-  markSparkWins(layout, hunterTimes)
+  const sparkTimes = sparkArrival(maze, spark, sparkTilesPerSecond, layout.sparkTimes)
+  const hunterTimes = team.map((h, k) => glitchArrival(maze, h.actor, hunterTilesPerSecond, layout.hunterTimes[k]))
+  markSparkWins(layout, sparkTimes, hunterTimes)
   const safeCount = flood(layout, adjacent, start, 1, Infinity)
-  const current = floodKeys(layout, safeCount)
+  const current = floodTiles(layout, safeCount)
   const border = borderOf(layout, adjacent, safeCount)
 
   const heading = DELTA[spark.dir]
@@ -171,14 +171,14 @@ export function planTrap(
     return true
   }
 
-  const hunterTime = (k: number, tile: number) => hunterTimes[k]!.get(keys[tile]!) ?? Infinity
+  const hunterTime = (k: number, tile: number) => hunterTimes[k]![tile]!
   const leftAfter = team.map(() => new Map<number, number>())
   for (const spot of border) {
     const steps = measureSteps(adjacent, layout.queue, spot, layout.steps)
     team.forEach((_, k) => {
       const arrive = hunterTime(k, spot)
       if (arrive >= sparkTimes[spot]!) return
-      for (let t = 0; t < keys.length; t++) wins[t] = sparkTimes[t]! <= arrive + steps[t]! / hunterTilesPerSecond ? 1 : 0
+      for (let t = 0; t < tiles; t++) wins[t] = sparkTimes[t]! <= arrive + steps[t]! / hunterTilesPerSecond ? 1 : 0
       leftAfter[k]!.set(spot, flood(layout, adjacent, start, 1, Infinity))
     })
   }
@@ -202,7 +202,7 @@ export function planTrap(
     const steps = measureSteps(adjacent, layout.queue, target, layout.steps)
     for (const option of everyOption) {
       if (option.target !== target) continue
-      for (let t = 0; t < keys.length; t++) {
+      for (let t = 0; t < tiles; t++) {
         if (sparkTimes[t]! <= option.arrive + steps[t]! / hunterTilesPerSecond) wins[t] = wins[t]! | option.bit
       }
     }

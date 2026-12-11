@@ -1,9 +1,9 @@
 import { DELTA, DIRECTIONS } from '../direction'
 import { isTunnel, type Maze } from '../maze'
 import type { Actor } from '../movement'
-import { adjacencyFor } from './graph'
+import { adjacencyFor, tileIndex } from './graph'
 
-export type ArrivalTimes = Map<string, number>
+export type ArrivalTimes = Float64Array
 
 const HEADINGS = 5
 const NONE = 4
@@ -98,20 +98,14 @@ class Run {
     this.push(to * HEADINGS + heading, time + cost[tunnel[to]!]!)
   }
 
-  finish(maze: Maze): ArrivalTimes {
-    const out: ArrivalTimes = new Map()
-    const tiles = maze.width * maze.height
-    for (let t = 0; t < tiles; t++) {
+  finish(out: ArrivalTimes): ArrivalTimes {
+    for (let t = 0; t < out.length; t++) {
       let best = Infinity
       for (let h = 0; h < HEADINGS; h++) best = Math.min(best, this.g.dist[t * HEADINGS + h]!)
-      if (best < Infinity) out.set(`${t % maze.width},${Math.floor(t / maze.width)}`, best)
+      out[t] = best
     }
     return out
   }
-}
-
-function tileIndex(maze: Maze, a: Actor): number {
-  return a.tile.y * maze.width + a.tile.x
 }
 
 function aheadIndex(maze: Maze, a: Actor): number {
@@ -123,11 +117,16 @@ function headingIndex(a: Actor): number {
   return DIRECTIONS.indexOf(a.dir)
 }
 
-export function sparkArrival(maze: Maze, spark: Actor, tilesPerSecond: number): ArrivalTimes {
+export function sparkArrival(
+  maze: Maze,
+  spark: Actor,
+  tilesPerSecond: number,
+  into: ArrivalTimes = new Float64Array(maze.width * maze.height),
+): ArrivalTimes {
   const v = tilesPerSecond
   const g = graphFor(maze)
   const run = new Run(g)
-  const own = tileIndex(maze, spark)
+  const own = tileIndex(maze, spark.tile)
   if (spark.progress === 0) {
     run.push(own * HEADINGS + NONE, 0)
   } else {
@@ -146,19 +145,20 @@ export function sparkArrival(maze: Maze, spark: Actor, tilesPerSecond: number): 
       if (to >= 0) run.push(to * HEADINGS + NONE, time + step)
     }
   }
-  return run.finish(maze)
+  return run.finish(into)
 }
 
 export function glitchArrival(
   maze: Maze,
   glitch: Actor & { turningBack: boolean },
   tilesPerSecond: number,
+  into: ArrivalTimes = new Float64Array(maze.width * maze.height),
 ): ArrivalTimes {
   const v = tilesPerSecond
   const g = graphFor(maze)
   const run = new Run(g)
   const cost = [1 / v, 2 / v]
-  const own = tileIndex(maze, glitch)
+  const own = tileIndex(maze, glitch.tile)
   const heading = headingIndex(glitch)
   run.push(own * HEADINGS + NONE, 0)
   if (glitch.progress === 0) {
@@ -175,5 +175,5 @@ export function glitchArrival(
     if (h === NONE) continue
     run.expandGlitch(Math.floor(state / HEADINGS), h, time, false, cost)
   }
-  return run.finish(maze)
+  return run.finish(into)
 }
