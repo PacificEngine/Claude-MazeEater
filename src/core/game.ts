@@ -4,8 +4,9 @@ import { MAZES } from './mazes'
 import { advance, occupiedTile, steerSpark, stepSpark, type Actor, type Spark } from './movement'
 import { createRng, type Rng } from './rng'
 import { GLITCH_ORDER, HOME, personalityTarget, type GlitchId } from './glitch/cast'
-import { assignRoles, escapeJunctions, regroupPoint, roleTarget, type Role } from './glitch/coordinator'
+import { regroupPoint } from './glitch/coordinator'
 import { steerByPath, steerEasy, steerFlee, steerRandom, steerToward, type Choice } from './glitch/steering'
+import { holdBack, planTrap, type TrapPlan, type TrapRole } from './glitch/trap'
 import { sparkSpeed, tuningFor, waveMode, type Difficulty } from './glitch/tuning'
 
 export const STEP_SECONDS = 1 / 60
@@ -25,13 +26,11 @@ export type GameEvent = 'bit' | 'overcharge' | 'catch' | 'death' | 'extraLife' |
 
 export type Phase = 'playing' | 'dying' | 'levelClear' | 'gameOver'
 
-type TeamPlan = Map<GlitchId, Role> | null
-
-type StepPlan = { team: TeamPlan; regroup: Tile | null }
+type StepPlan = { team: TrapPlan | null; regroup: Tile | null; nearSpark: Set<string> | null }
 
 export type AiInsight = {
-  roles: Map<GlitchId, Role['kind']>
-  junctions: { tile: Tile; via: Direction; coveredBy: GlitchId | null }[]
+  roles: Map<GlitchId, TrapRole['kind']>
+  safeArea: Set<string>
   regroup: Tile | null
 }
 
@@ -62,6 +61,8 @@ const OUTSIDE_BOX: PassOptions = { throughDoor: false }
 const TUNNEL_SLOWDOWN = 0.5
 const FLASH_SECONDS = 2
 const EPSILON = 1e-9
+const NEAR_CUBE_STEPS = 4
+const BACK_OFF_STEPS = 2
 
 export function createGameFromMaze(difficulty: Difficulty, maze: Maze, seed: number): GameState {
   return {
@@ -88,7 +89,7 @@ export function createGameFromMaze(difficulty: Difficulty, maze: Maze, seed: num
 }
 
 function emptyInsight(): AiInsight {
-  return { roles: new Map(), junctions: [], regroup: null }
+  return { roles: new Map(), safeArea: new Set(), regroup: null }
 }
 
 function startSpark(maze: Maze): Spark {
@@ -363,39 +364,74 @@ function targetFor(state: GameState, g: Glitch, sparkTile: Tile, plan: StepPlan)
     case 'frightened':
       return plan.regroup
     case 'active':
-      return activeTarget(state, g, sparkTile, plan.team)
+      return activeTarget(state, g, sparkTile, plan)
   }
 }
 
 function planStep(state: GameState): StepPlan {
   const { maze, spark } = state
-  const hardFright = state.difficulty === 'hard' && state.glitches.some((g) => g.mode === 'frightened')
-  return { team: hardTeamPlan(state), regroup: hardFright ? regroupPoint(maze, occupiedTile(maze, spark)) : null }
-}
-
-function hardTeamPlan(state: GameState): TeamPlan {
-  const { maze, spark, difficulty } = state
-  if (difficulty !== 'hard' || waveMode(difficulty, state.waveClock) === 'scatter') return null
-  const team = state.glitches.filter((o) => o.mode === 'active')
-  return assignRoles(maze, team, occupiedTile(maze, spark), spark.dir)
-}
-
-function buildInsight(state: GameState, { team: plan, regroup }: StepPlan): AiInsight {
-  const { maze, spark } = state
   const sparkTile = occupiedTile(maze, spark)
-  if (!plan || plan.size === 0) return { roles: new Map(), junctions: [], regroup }
-  const roles = new Map([...plan].map(([id, role]) => [id, role.kind] as const))
-  const junctions = escapeJunctions(maze, sparkTile, spark.dir).map(({ tile, via }) => {
-    const coverer = [...plan].find(([, role]) => role.kind === 'cover' && sameTile(role.tile, tile))
-    return { tile, via, coveredBy: coverer?.[0] ?? null }
-  })
-  return { roles, junctions, regroup }
+  const hard = state.difficulty === 'hard'
+  const hardFright = hard && state.glitches.some((g) => g.mode === 'frightened')
+  return {
+    team: hardTeamPlan(state),
+    regroup: hardFright ? regroupPoint(maze, sparkTile) : null,
+    nearSpark: hard && nearCube(state) ? tilesWithin(maze, sparkTile, BACK_OFF_STEPS) : null,
+  }
 }
 
-function activeTarget(state: GameState, g: Glitch, sparkTile: Tile, plan: TeamPlan): Tile {
+function hardTeamPlan(state: GameState): TrapPlan | null {
+  const { maze, spark, difficulty, level } = state
+  if (difficulty !== 'hard' || waveMode(difficulty, state.waveClock) === 'scatter') return null
+  const hunters = state.glitches.filter((g) => g.mode === 'active').map((g) => ({ id: g.id, actor: g }))
+  const sparkTilesPerSecond = sparkSpeed(level)
+  const hunterTilesPerSecond = tuningFor(difficulty, level).glitchSpeed * sparkTilesPerSecond
+  return planTrap(maze, spark, sparkTilesPerSecond, hunters, hunterTilesPerSecond)
+}
+
+export function nearCube(state: GameState): boolean {
+  const near = tilesWithin(state.maze, occupiedTile(state.maze, state.spark), NEAR_CUBE_STEPS)
+  for (const key of state.cells) if (near.has(key)) return true
+  return false
+}
+
+function tilesWithin(maze: Maze, from: Tile, steps: number): Set<string> {
+  const within = new Set([tileKey(from)])
+  let frontier = [from]
+  for (let step = 0; step < steps; step++) {
+    const next: Tile[] = []
+    for (const t of frontier) {
+      for (const d of exits(maze, t, OUTSIDE_BOX)) {
+        const n = neighbour(maze, t, d)
+        if (within.has(tileKey(n))) continue
+        within.add(tileKey(n))
+        next.push(n)
+      }
+    }
+    frontier = next
+  }
+  return within
+}
+
+function buildInsight(state: GameState, { team, regroup }: StepPlan): AiInsight {
+  if (!team) return { ...emptyInsight(), regroup }
+  const roles = new Map([...team.roles].map(([id, role]) => [id, role.kind] as const))
+  return { roles, safeArea: team.safeArea, regroup }
+}
+
+function activeTarget(state: GameState, g: Glitch, sparkTile: Tile, plan: StepPlan): Tile {
+  const target = waveTarget(state, g, sparkTile, plan.team)
+  if (!plan.nearSpark?.has(tileKey(target))) return target
+  return holdBack(state.maze, occupiedTile(state.maze, g), sparkTile, BACK_OFF_STEPS)
+}
+
+function waveTarget(state: GameState, g: Glitch, sparkTile: Tile, team: TrapPlan | null): Tile {
   const { maze, spark, difficulty } = state
   if (waveMode(difficulty, state.waveClock) === 'scatter') return maze.homeCorners[HOME[g.id]]
-  if (difficulty === 'hard') return roleTarget(maze, plan?.get(g.id) ?? { kind: 'chase' }, sparkTile, spark.dir)
+  if (difficulty === 'hard') {
+    const role = team?.roles.get(g.id)
+    return role?.kind === 'cutOff' ? role.tile : sparkTile
+  }
   const triangle = state.glitches.find((o) => o.id === 'triangle')!
   const sight = { spark: sparkTile, heading: spark.dir, triangle: occupiedTile(maze, triangle) }
   return personalityTarget(g.id, g.tile, sight, maze)

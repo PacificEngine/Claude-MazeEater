@@ -1,23 +1,21 @@
 import type { Tile } from '../core/direction'
 import type { GameState } from '../core/game'
-import type { Role } from '../core/glitch/coordinator'
+import type { TrapRole } from '../core/glitch/trap'
 import { actorCenter, forEachWrapped } from './actors'
 import { COLORS, GLITCH_COLORS, HUD_TOP_ROWS } from './palette'
 import { glowText } from './screens'
 
-const ROLE_LABELS: Record<Role['kind'], string> = { chase: 'CHASE', cover: 'COVER', ambush: 'AMBUSH' }
-const OPEN_LABEL = 'OPEN'
+const ROLE_LABELS: Record<TrapRole['kind'], string> = { chase: 'CHASE', cutOff: 'CUT OFF' }
 const OVERLAY_ALPHA = 0.85
+const SAFE_AREA_ALPHA = 0.16
 const LINE_WIDTH = 0.08
 const DASH = 0.25
 const CROSSHAIR_RADIUS = 0.28
 const CROSSHAIR_ARM = 0.45
-const JUNCTION_RING_RADIUS = 0.62
 const REGROUP_RADIUS = 0.55
 const REGROUP_DOT_RADIUS = 0.12
 const LABEL_SIZE = 0.55
 const ROLE_LABEL_OFFSET = 0.85
-const OPEN_LABEL_OFFSET = 1
 const GLOW = 0.3
 
 function center(tile: Tile): { x: number; y: number } {
@@ -53,12 +51,15 @@ function drawTargetLine(ctx: CanvasRenderingContext2D, from: { x: number; y: num
   ctx.stroke()
 }
 
-function drawRing(ctx: CanvasRenderingContext2D, tile: Tile, color: string, t: number, dashed: boolean): void {
-  const { x, y } = center(tile)
-  strokeIn(ctx, color, t, dashed)
-  ctx.beginPath()
-  ctx.arc(x * t, y * t, JUNCTION_RING_RADIUS * t, 0, Math.PI * 2)
-  ctx.stroke()
+function drawSafeArea(ctx: CanvasRenderingContext2D, safeArea: Set<string>, t: number): void {
+  ctx.save()
+  ctx.globalAlpha = SAFE_AREA_ALPHA
+  ctx.fillStyle = COLORS.spark
+  for (const key of safeArea) {
+    const [x, y] = key.split(',').map(Number) as [number, number]
+    ctx.fillRect(x * t, y * t, t, t)
+  }
+  ctx.restore()
 }
 
 function drawRegroupMarker(ctx: CanvasRenderingContext2D, tile: Tile, t: number): void {
@@ -87,16 +88,7 @@ export function drawAiOverlay(ctx: CanvasRenderingContext2D, state: GameState, s
   ctx.rect(0, 0, maze.width * t, maze.height * t)
   ctx.clip()
   ctx.globalAlpha = OVERLAY_ALPHA
-  for (const junction of insight.junctions) {
-    if (junction.coveredBy) {
-      drawRing(ctx, junction.tile, GLITCH_COLORS[junction.coveredBy], t, false)
-    } else {
-      drawRing(ctx, junction.tile, COLORS.openJunction, t, true)
-      const { x, y } = center(junction.tile)
-      const towardMiddle = y < maze.height / 2 ? OPEN_LABEL_OFFSET : -OPEN_LABEL_OFFSET
-      glowText(ctx, OPEN_LABEL, x * t, (y + towardMiddle) * t, LABEL_SIZE * t, COLORS.openJunction)
-    }
-  }
+  drawSafeArea(ctx, insight.safeArea, t)
   if (insight.regroup) drawRegroupMarker(ctx, insight.regroup, t)
   for (const g of state.glitches) {
     if (!g.target) continue
