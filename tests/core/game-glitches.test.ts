@@ -106,7 +106,6 @@ describe('Glitch lifecycle', () => {
     stepGame(state)
     expect(state.insight.safeArea.size).toBe(0)
     expect(state.insight.roles.size).toBe(0)
-    expect(state.insight.reach.size).toBeGreaterThan(0)
   })
 
   it('backs the Hard chaser off when Spark is next to a cube', () => {

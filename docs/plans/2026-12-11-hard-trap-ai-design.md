@@ -87,9 +87,12 @@ The role labels change to match. *My call: CHASE and CUT OFF replace CHASE, COVE
 
 ## How we'll know it worked
 
-- A scripted bot plays seeded Hard games and survives clearly and consistently less long than it does against today's Hard AI. *My call: the bot from the original tuning wasn't kept, so the builder writes one as a script outside the test suite.*
-  - The bot heads for the nearest bit, flees any Glitch within a few tiles, and takes an Overcharge cell when one is close.
-  - It plays the same fixed seeds against the old AI and the new AI, so the baseline is measured fresh rather than taken from the earlier figure of about 27 s.
+- Two scripted bots play seeded Hard games against today's Hard AI and the new one. *My call: the bot from the original tuning wasn't kept, so the builder writes them as a script outside the test suite.*
+  - The greedy bot heads for the nearest bit, flees any Glitch within a few tiles, and takes an Overcharge cell when one is close.
+  - The evasive bot avoids being cornered: at each decision it takes the exit that leaves Spark the largest safe area, and moves toward bits only when exits are equally safe.
+  - Survival is Chase time until Spark first loses a life. Scatter and Overcharge don't count, because the team plan doesn't run during them.
+  - Both bots play the same fixed seeds against the old AI and the new AI, so the baseline is measured fresh rather than taken from the earlier figure of about 27 s.
+  - The new AI makes the evasive bot survive clearly and consistently less long, and the greedy bot survives no longer.
 - On Easy and Medium, seeded games give byte-identical results before and after the change.
 - The worst-case Hard step stays under 2 ms on desktop.
 - The developer plays Hard with the overlay on and can see the safe area shrink and the cut-off spots close in.

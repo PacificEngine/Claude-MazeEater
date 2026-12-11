@@ -64,6 +64,7 @@ The game is original. It does not use the name, characters, maze layouts, art or
 - `yarn` is the package manager.
 - Game rules and AI are pure TypeScript with no DOM access, so they run under Vitest without a browser. All randomness comes from a seedable random number generator that is passed in, never from `Math.random`, so tests are deterministic.
 - The simulation advances in fixed steps of 1/60 s, separate from rendering. Rendering reads the state and never changes it.
+- Drawing blends Spark and the Glitches between their last two steps, so Slow and Normal speeds stay smooth on any refresh rate.
 
 ## Resilience
 
@@ -83,7 +84,7 @@ The game collects no personal data, has no auth and makes no network calls. Its 
 ## Performance & Scalability
 
 - Target: a steady 60 fps on a mid-range phone and on desktop browsers.
-- Each simulation step, including the Hard coordinator's path search, must complete in under 2 ms on desktop.
+- Each simulation step, including the Hard arrival-time search and trap plan, must complete in under 2 ms on desktop.
 - The game is static files, so there is nothing to scale.
 
 ## Data Model

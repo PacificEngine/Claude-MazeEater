@@ -23,15 +23,15 @@ describe('Hard frightened steering', () => {
     expect(steerShadow(choice, reach, sparkTimes, { x: 1, y: 1 }, [])).toBe('right')
   })
 
-  it("never steps back inside Spark's reach once outside it", () => {
+  it("never steps back inside Spark's reach once outside it, even when that is nearer its target", () => {
     const maze = parseMaze(['#######', '#S...G#', '#...###', '#.....#', '#######'])
     const times = timesIn(maze, [
       [3, 2, 1],
       [2, 3, 2],
-      [4, 3, 5],
+      [4, 3, 1],
     ])
     const here = { tile: { x: 3, y: 3 }, dir: 'right' as const, progress: 0, moving: true }
     const options: Choice = { maze, glitch: here, options: ['up', 'left', 'right'] }
-    expect(steerShadow(options, sparkReach(times, 1.5), times, { x: 2, y: 2 }, [])).toBe('left')
+    expect(steerShadow(options, sparkReach(times, 1.5), times, { x: 3, y: 1 }, [])).toBe('left')
   })
 })
