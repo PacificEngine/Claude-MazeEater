@@ -61,22 +61,3 @@ export function steerByPath(c: Choice, target: Tile, opts: PassOptions = OUTSIDE
   }
   return best
 }
-
-export function steerFlee(c: Choice, spark: Tile, regroup: Tile): Direction {
-  const fromSpark = distancesFrom(c.maze, spark, OUTSIDE_BOX)
-  const toRegroup = distancesFrom(c.maze, regroup, OUTSIDE_BOX)
-  const options = orderedOptions(c)
-  let best = options[0]!
-  let bestAway = -Infinity
-  let bestRegroup = Infinity
-  for (const option of options) {
-    const away = stepsAfter(c, option, fromSpark)
-    const regroupSteps = stepsAfter(c, option, toRegroup)
-    if (away > bestAway || (away === bestAway && regroupSteps < bestRegroup)) {
-      best = option
-      bestAway = away
-      bestRegroup = regroupSteps
-    }
-  }
-  return best
-}

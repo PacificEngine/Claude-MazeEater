@@ -1,23 +1,21 @@
 import type { Tile } from '../core/direction'
 import type { GameState } from '../core/game'
-import type { Role } from '../core/glitch/coordinator'
-import { actorCenter, forEachWrapped } from './actors'
+import type { TrapRole } from '../core/glitch/trap'
+import type { Maze } from '../core/maze'
+import { forEachWrapped, type Point, type Positions } from './actors'
 import { COLORS, GLITCH_COLORS, HUD_TOP_ROWS } from './palette'
 import { glowText } from './screens'
 
-const ROLE_LABELS: Record<Role['kind'], string> = { chase: 'CHASE', cover: 'COVER', ambush: 'AMBUSH' }
-const OPEN_LABEL = 'OPEN'
+const ROLE_LABELS: Record<TrapRole['kind'], string> = { chase: 'CHASE', cutOff: 'CUT OFF' }
 const OVERLAY_ALPHA = 0.85
+const SAFE_AREA_ALPHA = 0.16
+const REACH_ALPHA = 0.14
 const LINE_WIDTH = 0.08
 const DASH = 0.25
 const CROSSHAIR_RADIUS = 0.28
 const CROSSHAIR_ARM = 0.45
-const JUNCTION_RING_RADIUS = 0.62
-const REGROUP_RADIUS = 0.55
-const REGROUP_DOT_RADIUS = 0.12
 const LABEL_SIZE = 0.55
 const ROLE_LABEL_OFFSET = 0.85
-const OPEN_LABEL_OFFSET = 1
 const GLOW = 0.3
 
 function center(tile: Tile): { x: number; y: number } {
@@ -44,7 +42,7 @@ function drawCrosshair(ctx: CanvasRenderingContext2D, tile: Tile, color: string,
   ctx.stroke()
 }
 
-function drawTargetLine(ctx: CanvasRenderingContext2D, from: { x: number; y: number }, to: Tile, color: string, t: number): void {
+function drawTargetLine(ctx: CanvasRenderingContext2D, from: Point, to: Tile, color: string, t: number): void {
   const end = center(to)
   strokeIn(ctx, color, t, true)
   ctx.beginPath()
@@ -53,32 +51,15 @@ function drawTargetLine(ctx: CanvasRenderingContext2D, from: { x: number; y: num
   ctx.stroke()
 }
 
-function drawRing(ctx: CanvasRenderingContext2D, tile: Tile, color: string, t: number, dashed: boolean): void {
-  const { x, y } = center(tile)
-  strokeIn(ctx, color, t, dashed)
-  ctx.beginPath()
-  ctx.arc(x * t, y * t, JUNCTION_RING_RADIUS * t, 0, Math.PI * 2)
-  ctx.stroke()
+function shadeTiles(ctx: CanvasRenderingContext2D, maze: Maze, tiles: Set<number>, color: string, alpha: number, t: number): void {
+  ctx.save()
+  ctx.globalAlpha = alpha
+  ctx.fillStyle = color
+  for (const i of tiles) ctx.fillRect((i % maze.width) * t, Math.floor(i / maze.width) * t, t, t)
+  ctx.restore()
 }
 
-function drawRegroupMarker(ctx: CanvasRenderingContext2D, tile: Tile, t: number): void {
-  const { x, y } = center(tile)
-  const r = REGROUP_RADIUS * t
-  strokeIn(ctx, COLORS.text, t, false)
-  ctx.beginPath()
-  ctx.moveTo(x * t, y * t - r)
-  ctx.lineTo(x * t + r, y * t)
-  ctx.lineTo(x * t, y * t + r)
-  ctx.lineTo(x * t - r, y * t)
-  ctx.closePath()
-  ctx.stroke()
-  ctx.fillStyle = COLORS.text
-  ctx.beginPath()
-  ctx.arc(x * t, y * t, REGROUP_DOT_RADIUS * t, 0, Math.PI * 2)
-  ctx.fill()
-}
-
-export function drawAiOverlay(ctx: CanvasRenderingContext2D, state: GameState, scale: number): void {
+export function drawAiOverlay(ctx: CanvasRenderingContext2D, state: GameState, scale: number, drawn: Positions): void {
   const t = scale
   const { maze, insight } = state
   ctx.save()
@@ -87,27 +68,18 @@ export function drawAiOverlay(ctx: CanvasRenderingContext2D, state: GameState, s
   ctx.rect(0, 0, maze.width * t, maze.height * t)
   ctx.clip()
   ctx.globalAlpha = OVERLAY_ALPHA
-  for (const junction of insight.junctions) {
-    if (junction.coveredBy) {
-      drawRing(ctx, junction.tile, GLITCH_COLORS[junction.coveredBy], t, false)
-    } else {
-      drawRing(ctx, junction.tile, COLORS.openJunction, t, true)
-      const { x, y } = center(junction.tile)
-      const towardMiddle = y < maze.height / 2 ? OPEN_LABEL_OFFSET : -OPEN_LABEL_OFFSET
-      glowText(ctx, OPEN_LABEL, x * t, (y + towardMiddle) * t, LABEL_SIZE * t, COLORS.openJunction)
-    }
-  }
-  if (insight.regroup) drawRegroupMarker(ctx, insight.regroup, t)
-  for (const g of state.glitches) {
-    if (!g.target) continue
+  shadeTiles(ctx, maze, insight.safeArea, COLORS.spark, SAFE_AREA_ALPHA, t)
+  shadeTiles(ctx, maze, insight.reach, COLORS.text, REACH_ALPHA, t)
+  state.glitches.forEach((g, i) => {
+    if (!g.target) return
     const color = GLITCH_COLORS[g.id]
-    drawTargetLine(ctx, actorCenter(g), g.target, color, t)
+    drawTargetLine(ctx, drawn.glitches[i]!, g.target, color, t)
     drawCrosshair(ctx, g.target, color, t)
-  }
+  })
   for (const [id, role] of insight.roles) {
-    const g = state.glitches.find((o) => o.id === id)
-    if (!g) continue
-    forEachWrapped(maze, g, (x, y) =>
+    const i = state.glitches.findIndex((o) => o.id === id)
+    if (i < 0) continue
+    forEachWrapped(maze, drawn.glitches[i]!, (x, y) =>
       glowText(ctx, ROLE_LABELS[role], x * t, (y - ROLE_LABEL_OFFSET) * t, LABEL_SIZE * t, GLITCH_COLORS[id], 'center', t * GLOW),
     )
   }

@@ -1,10 +1,13 @@
 import type { Difficulty } from './core/glitch/tuning'
 
+export type GameSpeed = 'slow' | 'normal' | 'fast'
+
 export type KeyValueStore = Pick<Storage, 'getItem' | 'setItem'>
 
 const SCORES_KEY = 'spark.highScores'
 const MUTED_KEY = 'spark.muted'
 const AI_OVERLAY_KEY = 'spark.aiOverlay'
+const SPEED_KEY = 'spark.speed'
 const DIFFICULTIES: Difficulty[] = ['easy', 'medium', 'hard']
 
 function validScore(value: unknown): number {
@@ -42,10 +45,20 @@ function writeFlag(store: KeyValueStore | null, key: string, on: boolean): void 
   }
 }
 
+function readSpeed(store: KeyValueStore | null): GameSpeed {
+  try {
+    const raw = store?.getItem(SPEED_KEY)
+    return raw === 'slow' || raw === 'fast' ? raw : 'normal'
+  } catch {
+    return 'normal'
+  }
+}
+
 export function createSaves(store: KeyValueStore | null) {
   const scores = readScores(store)
   let muted = readFlag(store, MUTED_KEY)
   let aiOverlay = readFlag(store, AI_OVERLAY_KEY)
+  let speed = readSpeed(store)
 
   return {
     highScores(): Record<Difficulty, number> {
@@ -74,6 +87,17 @@ export function createSaves(store: KeyValueStore | null) {
     setAiOverlay(on: boolean): void {
       aiOverlay = on
       writeFlag(store, AI_OVERLAY_KEY, on)
+    },
+    speed(): GameSpeed {
+      return speed
+    },
+    setSpeed(s: GameSpeed): void {
+      speed = s
+      try {
+        store?.setItem(SPEED_KEY, s)
+      } catch {
+        return
+      }
     },
   }
 }

@@ -18,7 +18,7 @@ The four Glitches are the heart of the game. Each has its own personality, and t
 
 - **Easy player:** wants a relaxed game where the Glitches are a mild threat.
 - **Medium player:** wants classic arcade tension, with readable personalities they can learn and exploit.
-- **Hard player:** wants to be hunted by a team that cooperates and tries to trap them.
+- **Hard player:** wants to be hunted by a team that reasons about every escape and closes them off. Surviving at all is the challenge.
 
 ## Core Requirements
 
@@ -61,21 +61,33 @@ Each Glitch has two white pixel eyes that point in its direction of travel.
 #### Hard
 
 - Glitches move by true shortest paths. Distances are counted in steps through the maze (including tunnels), not in straight lines.
-- **Team coordinator:** at each decision, every Glitch's target comes from a shared plan built from Spark's tile and heading:
-  - It finds Spark's **escape junctions**: the first intersection reached in each open direction from Spark's tile.
-  - It assigns one Glitch to chase Spark directly, and assigns the others to escape junctions, so that as many of Spark's exits as possible are covered by a Glitch that can reach them first. A junction counts as covered only when the Glitch needs strictly fewer steps than Spark. A tie goes to Spark, because Glitches are never faster.
-  - The plan is computed once per simulation step and shared by every Hard decision in that step.
-  - No two Glitches cover the same junction while an uncovered junction remains. A Glitch with nothing to cover targets the Ambusher tile.
-  - Personality sets each Glitch's preferred role when several assignments are equally good. The Triangle prefers chasing. The Hexagon prefers the junction ahead of Spark's heading. The Square prefers the junction behind Spark. The Diamond prefers any remaining junction.
-- Waves: Scatter 3 s, then Chase for the rest of the level.
-- **Frightened:** each Glitch moves to the neighbouring tile that is farthest from Spark by path distance. Ties go to the tile closest to the shared regroup point: the home corner farthest from Spark by path distance. The Glitches flee toward one another and re-form as a group.
-- Fairness: Hard Glitches are never faster than Spark (see the tuning table). They see only Spark's current tile and heading.
+- Hard is meant to be near impossible. Losing is expected, and surviving a while is the achievement. All of its difficulty comes from trapping. Its speeds and timings stay as in the tuning table.
+- **Arrival times.** The team reasons about when each side could reach each tile, in seconds, at the actors' real speeds.
+  - Spark can reverse at any moment, so its time to a tile follows its shortest path.
+  - A Glitch can't reverse outside the moments above, so its time starts from its current heading and its progress within its tile. A tile directly behind a Glitch is not one it reaches quickly. Glitch times include the tunnel slowdown.
+  - Only active Glitches count. A Glitch that is boxed, leaving or returning claims no tiles.
+- A Glitch **wins** a tile when it would arrive strictly before Spark. A tie goes to Spark.
+- **Spark's safe area** is the set of tiles Spark wins, counting only tiles it can reach without passing through a tile a Glitch wins.
+- **Team plan:** in Chase, every Glitch's target comes from one shared plan, computed once per simulation step from Spark's tile and heading.
+  - **CHASE.** At least one Glitch presses Spark directly, targeting Spark's tile.
+  - **CUT OFF.** The other Glitches target cut-off spots: tiles on the edge of Spark's safe area that the Glitch wins. Together they are chosen so that, once held, they leave Spark's safe area as small as possible. A cut-off spot can lie further down a corridor than the nearest intersection.
+  - A Glitch never targets a cut-off spot it would lose the race to. A Glitch that wins no useful spot joins the chase.
+  - Once the safe area is sealed, the cut-off Glitches hold their spots and the chaser goes in after Spark. The team never waits for Spark to come out.
+  - Personality breaks ties between equally good plans. The Triangle prefers chasing. The Hexagon prefers spots ahead of Spark's heading. The Square prefers spots behind Spark. The Diamond prefers any remaining spot.
+- **Near a cube:** while Spark is within a short path distance of an uneaten Overcharge cell, every Glitch keeps a small extra distance from Spark, so it isn't caught the moment the cell is taken. The margin is small. Cut-off spots still hold, and the Glitches never guard a cell or steer Spark away from it.
+- Waves: Scatter 3 s, then Chase for the rest of the level. The team plan applies only in Chase.
+- **Frightened:** the Glitches scatter in different directions. They don't share a regroup point.
+  - Each Glitch checks whether Spark could reach it before Overcharge ends.
+  - While Spark could, the Glitch moves away. Once Spark couldn't, it turns back toward Spark and hovers just outside Spark's reach, a reach that shrinks as the time runs down.
+  - A frightened Glitch never knowingly steps onto a tile Spark could reach before Overcharge ends.
+  - When Overcharge ends, the team is already close and the plan resumes.
+- Fairness: Hard Glitches are never faster than Spark (see the tuning table). They see only Spark's current tile and heading. They consider every place Spark could go, but never bet on one turn.
 
 #### Tuning
 
 Spark moves at 8 tiles/s on level 1 at every difficulty. Its speed rises by 0.2 tiles/s per level, up to 9 tiles/s. Glitch speeds are a fraction of Spark's speed on the current level.
 
-Every number in this spec (the table below, the wave timings, the Easy probability and the Shy distance) is a builder's call, not the developer's.
+Every number in this spec is a builder's call, not the developer's: the table below, the wave timings, the Easy probability, the Shy distance, and the Hard near-cube distance and margin. One exception is the developer's: the Hard column and Hard's 3 s Scatter are not retuned to make Hard harder.
 
 | | Easy | Medium | Hard |
 |---|---|---|---|
@@ -93,7 +105,7 @@ These values are starting points for play-testing. If play-testing changes them,
 
 ### Must Not Do
 
-- No Glitch reads queued input or predicts Spark's future turns.
+- No Glitch reads queued input or bets on which way Spark will turn. Hard considers every tile Spark could reach, which is allowed. Assuming one particular choice is not.
 - No Glitch passes through a wall or reverses outside the moments listed above.
 - Medium and Hard decisions use no randomness, so a given state always produces the same move. Easy and Frightened moves draw only from the seeded random number generator.
 
@@ -102,8 +114,8 @@ These values are starting points for play-testing. If play-testing changes them,
 An optional overlay draws what the AI is deciding, so a player can watch the personalities and the Hard team at work. It is turned on in Settings under Debug (see `./game.md`) and works in every build, including the published site.
 
 - On every difficulty, each Glitch that has a target gets a crosshair on its target tile and a dashed line from the Glitch to it, both in the Glitch's color. A Glitch in the box with no target yet draws nothing.
-- On Hard, while the team plan is in force, each active Glitch is labelled with its role (CHASE, COVER or AMBUSH). Each escape junction assigned to a Glitch gets a ring in that Glitch's color. An escape junction with no Glitch assigned gets a grey dashed ring labelled OPEN.
-- During Overcharge on Hard, the shared regroup point is marked.
+- On Hard, while the team plan is in force, Spark's safe area is shaded. Each active Glitch is labelled with its role, CHASE or CUT OFF, and its crosshair sits on Spark or on its cut-off spot.
+- During Overcharge on Hard, the area Spark could reach before Overcharge ends is shaded.
 - The overlay shows the targets and plan the AI is pursuing on the latest step, not a separate recomputation that could disagree with it. Each Glitch's target is refreshed every step from the same target rule and team plan that its next decision will use, so a crosshair always agrees with the role label beside it, even between junctions. Drawing the overlay never changes the game state.
 
 ### Nice to Have
@@ -127,7 +139,13 @@ Not applicable: the AI handles no user data and does no I/O.
 
 ## Performance & Scalability
 
-All four Glitches' decisions in one simulation step, including the Hard coordinator, fit within the 2 ms per-step budget in `./game.md`.
+All four Glitches' decisions in one simulation step, including the Hard team plan and its arrival times, fit within the 2 ms per-step budget in `./game.md`. Up to 5 steps can run in one frame, so Hard must not drop frames on a mid-range phone.
+
+Hard's strength is measured by two scripted bots, kept as scripts outside the test suite. Both play the same fixed seeds against the previous and the new Hard AI.
+- **Greedy bot:** heads for the nearest bit, flees any Glitch within a few tiles, and takes a nearby Overcharge cell.
+- **Evasive bot:** plays like a player who avoids being cornered. At each decision it takes the exit that leaves Spark the largest safe area, and moves toward bits only when exits are equally safe.
+- Survival is measured as Chase time until Spark first loses a life. Scatter and Overcharge are excluded, because the team plan doesn't run during them.
+- The new AI must make the evasive bot survive clearly and consistently less long. The greedy bot must not survive longer.
 
 ## Testing Strategy
 
@@ -138,8 +156,10 @@ Unit tests use small hand-built mazes and a fixed seed to cover:
 - The wave schedule for each difficulty.
 - That Easy follows its target only some of the time, across a seeded run.
 - That Hard uses true shortest paths where straight-line steering would choose wrongly.
-- That the Hard coordinator covers different escape junctions.
-- That frightened Glitches on Hard flee and regroup.
+- That a Hard Glitch's arrival time respects its heading, so it never claims a tile directly behind it as a quick win.
+- That the Hard team never targets a cut-off spot it would lose the race to, and seals a dead end when it can.
+- That frightened Glitches on Hard split up, stay outside Spark's reach, and close in as Overcharge runs down.
+- That seeded games on Easy and Medium play out exactly as before the Hard change.
 
 ## Open Questions
 

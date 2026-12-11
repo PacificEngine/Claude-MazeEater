@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { opposite } from '../../src/core/direction'
 import { parseMaze, tileKey } from '../../src/core/maze'
-import { createGame, createGameFromMaze, stepGame, STEP_SECONDS, type GlitchMode } from '../../src/core/game'
-import { escapeJunctions } from '../../src/core/glitch/coordinator'
+import { createGame, createGameFromMaze, nearCube, stepGame, STEP_SECONDS, type GlitchMode } from '../../src/core/game'
+import { tileIndex } from '../../src/core/glitch/graph'
 import { waveMode } from '../../src/core/glitch/tuning'
 import { occupiedTile } from '../../src/core/movement'
+import { distancesFrom } from '../../src/core/paths'
 
 const FIRST_CHASE_CHECK_SECONDS = 8
 
@@ -84,25 +85,89 @@ describe('Glitch lifecycle', () => {
     expect(wavesSeen).toEqual(new Set(['scatter', 'chase']))
   })
 
-  it('shows which escape routes the Hard team covers and which are open', () => {
+  it("shows the Hard team's roles and Spark's safe area", () => {
     const state = createGame('hard', 1)
     while (state.glitches.filter((g) => g.mode === 'active').length < 2 || waveMode('hard', state.waveClock) !== 'chase') {
       stepGame(state)
     }
     stepGame(state)
-    const { roles, junctions } = state.insight
-    expect([...roles.values()].filter((kind) => kind === 'chase')).toHaveLength(1)
-    for (const j of junctions.filter((j) => j.coveredBy !== null)) expect(roles.get(j.coveredBy!)).toBe('cover')
+    const { roles, safeArea } = state.insight
     const sparkTile = occupiedTile(state.maze, state.spark)
-    expect(junctions).toHaveLength(escapeJunctions(state.maze, sparkTile, state.spark.dir).length)
-    for (const g of state.glitches.filter((g) => roles.get(g.id) === 'cover')) {
-      expect(g.target).toEqual(junctions.find((j) => j.coveredBy === g.id)!.tile)
+    expect(nearCube(state)).toBe(false)
+    expect([...roles.values()]).toContain('chase')
+    for (const g of state.glitches.filter((g) => roles.get(g.id) === 'cutOff')) {
+      expect(safeArea.has(tileIndex(state.maze, g.target!))).toBe(false)
+      expect(g.target).not.toEqual(sparkTile)
     }
+    expect(safeArea.has(tileIndex(state.maze, state.spark.tile))).toBe(true)
 
     for (const g of state.glitches) g.mode = 'frightened'
     state.overchargeLeft = 5
     stepGame(state)
-    expect(state.insight.junctions).toEqual([])
-    expect(state.insight.regroup).not.toBeNull()
+    expect(state.insight.safeArea.size).toBe(0)
+    expect(state.insight.roles.size).toBe(0)
+  })
+
+  it('backs the Hard chaser off when Spark is next to a cube', () => {
+    const maze = parseMaze([
+      '#############',
+      '#o.S.....G..#',
+      '#########-###',
+      '########HHH##',
+      '#############',
+    ])
+    const state = createGameFromMaze('hard', maze, 1)
+    const chaser = state.glitches[0]!
+    Object.assign(chaser, { mode: 'active', tile: { x: 7, y: 1 }, dir: 'left', moving: true })
+    state.waveClock = 10
+    stepGame(state)
+    const sparkTile = occupiedTile(maze, state.spark)
+    expect(chaser.target).not.toEqual(sparkTile)
+    expect(distancesFrom(maze, chaser.target!, { throughDoor: false }).get(tileKey(sparkTile))).toBe(2)
+  })
+
+  it('keeps a Hard cut-off Glitch on its spot when Spark is next to a cube', () => {
+    const maze = parseMaze([
+      '###############',
+      '#...o.S.....G.#',
+      '############-##',
+      '###########HHH#',
+      '###############',
+    ])
+    const state = createGameFromMaze('hard', maze, 1)
+    state.spark = { tile: { x: 6, y: 1 }, dir: 'left', progress: 0, moving: false, queued: null }
+    Object.assign(state.glitches[0]!, { mode: 'active', tile: { x: 7, y: 1 }, dir: 'left', moving: true })
+    Object.assign(state.glitches[1]!, { mode: 'active', tile: { x: 1, y: 1 }, dir: 'right', moving: true })
+    state.waveClock = 10
+    stepGame(state)
+    const cutOff = state.glitches[0]!
+    expect(nearCube(state)).toBe(true)
+    expect(state.insight.roles.get(cutOff.id)).toBe('cutOff')
+    expect(cutOff.target).toEqual({ x: 7, y: 1 })
+    expect(distancesFrom(maze, cutOff.target!, { throughDoor: false }).get(tileKey(occupiedTile(maze, state.spark)))).toBe(1)
+  })
+
+  it("spreads frightened Hard Glitches outside Spark's shrinking reach", () => {
+    const state = createGame('hard', 1)
+    while (state.glitches.filter((g) => g.mode === 'active').length < 2 || waveMode('hard', state.waveClock) !== 'chase') {
+      stepGame(state)
+    }
+    const frightened = state.glitches.filter((g) => g.mode === 'active')
+    for (const g of frightened) g.mode = 'frightened'
+    state.spark.tile = { ...state.maze.homeCorners.bottomRight }
+    state.overchargeLeft = 3
+    stepGame(state)
+    const { reach } = state.insight
+    const targets = frightened.map((g) => g.target!)
+    for (const target of targets) expect(reach.has(tileIndex(state.maze, target))).toBe(false)
+    expect(new Set(targets.map(tileKey)).size).toBe(targets.length)
+
+    while (state.overchargeLeft >= 1) stepGame(state)
+    const shrunk = state.insight.reach.size
+    expect(shrunk).toBeLessThan(reach.size)
+
+    state.overchargeLeft = 3
+    stepGame(state)
+    expect(state.insight.reach.size).toBeGreaterThan(shrunk)
   })
 })

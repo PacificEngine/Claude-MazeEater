@@ -181,6 +181,39 @@
       .switch[aria-checked='true']::after {
         left: 29px;
       }
+      .setting-speed {
+        margin-top: 14px;
+        flex-wrap: wrap;
+      }
+      #speed-label {
+        letter-spacing: 0.08em;
+        color: #c9b8ff;
+      }
+      .speed-options {
+        display: flex;
+        gap: 4px;
+      }
+      .speed-option {
+        box-sizing: border-box;
+        min-width: 0;
+        height: 44px;
+        padding: 0 6px;
+        font: bold 12px "Courier New", ui-monospace, Menlo, Consolas, monospace;
+        letter-spacing: 0.04em;
+        color: #c9b8ff;
+        background: transparent;
+        border: 2px solid #8a7fb0;
+        border-radius: 8px;
+        cursor: pointer;
+        touch-action: manipulation;
+        -webkit-tap-highlight-color: transparent;
+      }
+      .speed-option[aria-pressed='true'] {
+        color: #07031a;
+        background: #21f6ff;
+        border-color: #21f6ff;
+        box-shadow: 0 0 8px rgba(33, 246, 255, 0.7);
+      }
       .settings-close {
         display: block;
         min-width: 120px;
@@ -197,10 +230,58 @@
         cursor: pointer;
         touch-action: manipulation;
       }
+      .settings-leave {
+        margin-top: 22px;
+      }
+      .settings-leave:not([hidden]) + .settings-close {
+        margin-top: 12px;
+      }
+      .settings-leave[hidden],
+      .settings-menu[hidden],
+      .settings-confirm[hidden] {
+        display: none;
+      }
+      .settings-leave .settings-close {
+        margin: 0 auto;
+      }
+      .settings-menu,
+      .settings-leave-button {
+        color: #ff2bd6;
+        border-color: #ff2bd6;
+        box-shadow: 0 0 8px rgba(255, 43, 214, 0.6);
+        text-shadow: 0 0 6px #ff2bd6;
+      }
+      .settings-confirm-text {
+        margin: 0 0 10px;
+        text-align: center;
+        font-weight: bold;
+        font-size: 14px;
+        letter-spacing: 0.08em;
+        color: #ffffff;
+      }
+      .settings-confirm-actions {
+        display: flex;
+        gap: 8px;
+        justify-content: center;
+      }
+      .settings-confirm-actions .settings-close {
+        min-width: 100px;
+        margin: 0;
+      }
       .switch:focus-visible,
+      .speed-option:focus-visible,
       .settings-close:focus-visible {
         outline: 2px solid #fff6a8;
         outline-offset: 2px;
+      }
+      @media (max-width: 359px) {
+        .settings-panel {
+          padding: 16px 14px;
+        }
+        .settings-confirm-actions .settings-close {
+          min-width: 0;
+          flex: 1;
+        }
       }
     </style>
   </head>
@@ -219,6 +300,14 @@
             <span class="setting-name" id="sound-label">SOUND</span>
             <button class="switch" id="sound-switch" type="button" role="switch" aria-checked="true" aria-labelledby="sound-label"></button>
           </div>
+          <div class="setting setting-speed">
+            <span class="setting-name" id="speed-label">SPEED</span>
+            <div class="speed-options" role="group" aria-labelledby="speed-label">
+              <button class="speed-option" type="button" data-speed="slow" aria-pressed="false">SLOW</button>
+              <button class="speed-option" type="button" data-speed="normal" aria-pressed="true">NORMAL</button>
+              <button class="speed-option" type="button" data-speed="fast" aria-pressed="false">FAST</button>
+            </div>
+          </div>
           <hr />
           <h3>DEBUG</h3>
           <div class="setting">
@@ -235,6 +324,16 @@
               aria-labelledby="ai-overlay-label"
               aria-describedby="ai-overlay-hint"
             ></button>
+          </div>
+          <div class="settings-leave" id="settings-leave" hidden>
+            <button class="settings-close settings-menu" id="settings-menu" type="button">MAIN MENU</button>
+            <div class="settings-confirm" id="settings-confirm" role="group" aria-labelledby="settings-confirm-text" hidden>
+              <p class="settings-confirm-text" id="settings-confirm-text">Leave this game?</p>
+              <div class="settings-confirm-actions">
+                <button class="settings-close settings-leave-button" id="settings-leave-confirm" type="button">LEAVE</button>
+                <button class="settings-close" id="settings-stay" type="button">STAY</button>
+              </div>
+            </div>
           </div>
           <button class="settings-close" id="settings-close" type="button">CLOSE</button>
         </div>

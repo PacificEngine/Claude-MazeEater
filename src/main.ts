@@ -4,13 +4,15 @@ import { createGame, steerSparkInGame, stepGame, STEP_SECONDS, type GameState } 
 import type { Difficulty } from './core/glitch/tuning'
 import { MAZES } from './core/mazes'
 import { bindInput } from './input'
+import { positionsOf, type Positions } from './render/actors'
 import { HUD_BOTTOM_ROWS, HUD_TOP_ROWS } from './render/palette'
 import { render, type Screen, type View } from './render/renderer'
 import { TITLE_DIFFICULTIES, titleDifficultyAt } from './render/screens'
-import { createSaves } from './storage'
+import { createSaves, type GameSpeed } from './storage'
 
 const MAX_STEPS_PER_FRAME = 5
 const MAX_FRAME_SECONDS = 0.25
+const SPEED_FACTORS: Record<GameSpeed, number> = { slow: 0.6, normal: 0.8, fast: 1 }
 const FRAME_SLACK_SECONDS = 0.001
 const GAME_OVER_SECONDS = 2.5
 const GAME_OVER_IGNORE_INPUT_SECONDS = 0.6
@@ -35,7 +37,12 @@ const settingsPanel = document.getElementById('settings') as HTMLElement
 const soundSwitch = document.getElementById('sound-switch') as HTMLButtonElement
 const aiOverlaySwitch = document.getElementById('ai-overlay-switch') as HTMLButtonElement
 const settingsCloseButton = document.getElementById('settings-close') as HTMLButtonElement
-const settingsFocusOrder = [soundSwitch, aiOverlaySwitch, settingsCloseButton]
+const speedButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-speed]'))
+const settingsLeave = document.getElementById('settings-leave') as HTMLElement
+const settingsMenuButton = document.getElementById('settings-menu') as HTMLButtonElement
+const settingsConfirm = document.getElementById('settings-confirm') as HTMLElement
+const settingsLeaveButton = document.getElementById('settings-leave-confirm') as HTMLButtonElement
+const settingsStayButton = document.getElementById('settings-stay') as HTMLButtonElement
 const ctx = canvas.getContext('2d')!
 const saves = createSaves(browserStorage())
 const audio = createAudio()
@@ -45,12 +52,14 @@ let game: GameState | null = null
 let selected: Difficulty = 'medium'
 let muted = saves.muted()
 let aiOverlay = saves.aiOverlay()
+let speed = saves.speed()
 let settingsOpen = false
 let newHigh = false
 let gameOverAt = 0
 let cssTile = 1
 let accumulator = 0
 let lastFrame: number | null = null
+let previous: Positions | null = null
 
 audio.setMuted(muted)
 
@@ -73,6 +82,7 @@ function view(): View {
     muted,
     newHigh,
     aiOverlay,
+    motion: screen === 'playing' && previous ? { previous, alpha: Math.min(Math.max(accumulator / STEP_SECONDS, 0), 1) } : null,
   }
 }
 
@@ -84,12 +94,14 @@ function syncButtons(): void {
   muteButton.setAttribute('aria-pressed', String(muted))
   soundSwitch.setAttribute('aria-checked', String(!muted))
   aiOverlaySwitch.setAttribute('aria-checked', String(aiOverlay))
+  for (const b of speedButtons) b.setAttribute('aria-pressed', String(b.dataset.speed === saves.speed()))
 }
 
 function setScreen(next: Screen): void {
   screen = next
   lastFrame = null
   accumulator = 0
+  previous = null
   syncButtons()
 }
 
@@ -137,23 +149,35 @@ function showSettings(open: boolean): void {
   controls.inert = open
 }
 
+function showLeaveConfirm(show: boolean): void {
+  settingsConfirm.hidden = !show
+  settingsMenuButton.hidden = show
+}
+
 function openSettings(): void {
   if (screen === 'playing') setScreen('paused')
+  settingsLeave.hidden = screen === 'title' || screen === 'gameOver'
+  showLeaveConfirm(false)
   showSettings(true)
   soundSwitch.focus()
 }
 
 function closeSettings(): void {
+  speed = saves.speed()
   showSettings(false)
+  showLeaveConfirm(false)
   if (screen === 'title') settingsButton.blur()
   else settingsButton.focus()
 }
 
 function trapFocus(e: KeyboardEvent): void {
-  const i = settingsFocusOrder.indexOf(document.activeElement as HTMLButtonElement)
+  const order = Array.from(settingsPanel.querySelectorAll<HTMLButtonElement>('button')).filter(
+    (b) => b.offsetParent !== null,
+  )
+  const i = order.indexOf(document.activeElement as HTMLButtonElement)
   const step = e.shiftKey ? -1 : 1
-  const next = (i + step + settingsFocusOrder.length) % settingsFocusOrder.length
-  settingsFocusOrder[i === -1 ? 0 : next]!.focus()
+  const next = (i + step + order.length) % order.length
+  order[i === -1 ? 0 : next]!.focus()
 }
 
 document.addEventListener(
@@ -205,7 +229,26 @@ muteButton.addEventListener('click', () => {
 
 settingsButton.addEventListener('click', openSettings)
 settingsCloseButton.addEventListener('click', closeSettings)
+settingsMenuButton.addEventListener('click', () => {
+  showLeaveConfirm(true)
+  settingsStayButton.focus()
+})
+settingsStayButton.addEventListener('click', () => {
+  showLeaveConfirm(false)
+  settingsMenuButton.focus()
+})
+settingsLeaveButton.addEventListener('click', () => {
+  game = null
+  setScreen('title')
+  closeSettings()
+})
 soundSwitch.addEventListener('click', () => setMuted(!muted))
+for (const b of speedButtons) {
+  b.addEventListener('click', () => {
+    saves.setSpeed(b.dataset.speed as GameSpeed)
+    syncButtons()
+  })
+}
 aiOverlaySwitch.addEventListener('click', () => {
   aiOverlay = !aiOverlay
   saves.setAiOverlay(aiOverlay)
@@ -222,6 +265,7 @@ function advance(state: GameState, seconds: number): void {
   accumulator += seconds
   let steps = 0
   while (accumulator + FRAME_SLACK_SECONDS >= STEP_SECONDS && steps < MAX_STEPS_PER_FRAME) {
+    previous = positionsOf(state)
     for (const e of stepGame(state)) audio.play(e)
     accumulator -= STEP_SECONDS
     steps += 1
@@ -233,7 +277,7 @@ function advance(state: GameState, seconds: number): void {
 function frame(now: number): void {
   const seconds = lastFrame === null ? 0 : Math.min((now - lastFrame) / 1000, MAX_FRAME_SECONDS)
   lastFrame = now
-  if (screen === 'playing' && game) advance(game, seconds)
+  if (screen === 'playing' && game) advance(game, seconds * SPEED_FACTORS[speed])
   if (screen === 'gameOver' && now - gameOverAt >= GAME_OVER_SECONDS * 1000) {
     game = null
     setScreen('title')

@@ -14,6 +14,8 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
-    "ts": "tsc --noEmit"
+    "ts": "tsc --noEmit",
+    "bot": "vitest run --config scripts/vitest.config.ts",
+    "bot:ts": "tsc --noEmit -p scripts"
   }
 }
