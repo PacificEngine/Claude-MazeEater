@@ -230,11 +230,58 @@
         cursor: pointer;
         touch-action: manipulation;
       }
+      .settings-leave {
+        margin-top: 22px;
+      }
+      .settings-leave:not([hidden]) + .settings-close {
+        margin-top: 12px;
+      }
+      .settings-leave[hidden],
+      .settings-menu[hidden],
+      .settings-confirm[hidden] {
+        display: none;
+      }
+      .settings-leave .settings-close {
+        margin: 0 auto;
+      }
+      .settings-menu,
+      .settings-leave-button {
+        color: #ff2bd6;
+        border-color: #ff2bd6;
+        box-shadow: 0 0 8px rgba(255, 43, 214, 0.6);
+        text-shadow: 0 0 6px #ff2bd6;
+      }
+      .settings-confirm-text {
+        margin: 0 0 10px;
+        text-align: center;
+        font-weight: bold;
+        font-size: 14px;
+        letter-spacing: 0.08em;
+        color: #ffffff;
+      }
+      .settings-confirm-actions {
+        display: flex;
+        gap: 8px;
+        justify-content: center;
+      }
+      .settings-confirm-actions .settings-close {
+        min-width: 100px;
+        margin: 0;
+      }
       .switch:focus-visible,
       .speed-option:focus-visible,
       .settings-close:focus-visible {
         outline: 2px solid #fff6a8;
         outline-offset: 2px;
+      }
+      @media (max-width: 359px) {
+        .settings-panel {
+          padding: 16px 14px;
+        }
+        .settings-confirm-actions .settings-close {
+          min-width: 0;
+          flex: 1;
+        }
       }
     </style>
   </head>
@@ -277,6 +324,16 @@
               aria-labelledby="ai-overlay-label"
               aria-describedby="ai-overlay-hint"
             ></button>
+          </div>
+          <div class="settings-leave" id="settings-leave" hidden>
+            <button class="settings-close settings-menu" id="settings-menu" type="button">MAIN MENU</button>
+            <div class="settings-confirm" id="settings-confirm" role="group" aria-labelledby="settings-confirm-text" hidden>
+              <p class="settings-confirm-text" id="settings-confirm-text">Leave this game?</p>
+              <div class="settings-confirm-actions">
+                <button class="settings-close settings-leave-button" id="settings-leave-confirm" type="button">LEAVE</button>
+                <button class="settings-close" id="settings-stay" type="button">STAY</button>
+              </div>
+            </div>
           </div>
           <button class="settings-close" id="settings-close" type="button">CLOSE</button>
         </div>

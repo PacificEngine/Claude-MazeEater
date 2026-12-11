@@ -37,7 +37,11 @@ const soundSwitch = document.getElementById('sound-switch') as HTMLButtonElement
 const aiOverlaySwitch = document.getElementById('ai-overlay-switch') as HTMLButtonElement
 const settingsCloseButton = document.getElementById('settings-close') as HTMLButtonElement
 const speedButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-speed]'))
-const settingsFocusOrder = [soundSwitch, ...speedButtons, aiOverlaySwitch, settingsCloseButton]
+const settingsLeave = document.getElementById('settings-leave') as HTMLElement
+const settingsMenuButton = document.getElementById('settings-menu') as HTMLButtonElement
+const settingsConfirm = document.getElementById('settings-confirm') as HTMLElement
+const settingsLeaveButton = document.getElementById('settings-leave-confirm') as HTMLButtonElement
+const settingsStayButton = document.getElementById('settings-stay') as HTMLButtonElement
 const ctx = canvas.getContext('2d')!
 const saves = createSaves(browserStorage())
 const audio = createAudio()
@@ -141,8 +145,15 @@ function showSettings(open: boolean): void {
   controls.inert = open
 }
 
+function showLeaveConfirm(show: boolean): void {
+  settingsConfirm.hidden = !show
+  settingsMenuButton.hidden = show
+}
+
 function openSettings(): void {
   if (screen === 'playing') setScreen('paused')
+  settingsLeave.hidden = screen === 'title' || screen === 'gameOver'
+  showLeaveConfirm(false)
   showSettings(true)
   soundSwitch.focus()
 }
@@ -150,15 +161,19 @@ function openSettings(): void {
 function closeSettings(): void {
   speed = saves.speed()
   showSettings(false)
+  showLeaveConfirm(false)
   if (screen === 'title') settingsButton.blur()
   else settingsButton.focus()
 }
 
 function trapFocus(e: KeyboardEvent): void {
-  const i = settingsFocusOrder.indexOf(document.activeElement as HTMLButtonElement)
+  const order = Array.from(settingsPanel.querySelectorAll<HTMLButtonElement>('button')).filter(
+    (b) => b.offsetParent !== null,
+  )
+  const i = order.indexOf(document.activeElement as HTMLButtonElement)
   const step = e.shiftKey ? -1 : 1
-  const next = (i + step + settingsFocusOrder.length) % settingsFocusOrder.length
-  settingsFocusOrder[i === -1 ? 0 : next]!.focus()
+  const next = (i + step + order.length) % order.length
+  order[i === -1 ? 0 : next]!.focus()
 }
 
 document.addEventListener(
@@ -210,6 +225,19 @@ muteButton.addEventListener('click', () => {
 
 settingsButton.addEventListener('click', openSettings)
 settingsCloseButton.addEventListener('click', closeSettings)
+settingsMenuButton.addEventListener('click', () => {
+  showLeaveConfirm(true)
+  settingsStayButton.focus()
+})
+settingsStayButton.addEventListener('click', () => {
+  showLeaveConfirm(false)
+  settingsMenuButton.focus()
+})
+settingsLeaveButton.addEventListener('click', () => {
+  game = null
+  setScreen('title')
+  closeSettings()
+})
 soundSwitch.addEventListener('click', () => setMuted(!muted))
 for (const b of speedButtons) {
   b.addEventListener('click', () => {
