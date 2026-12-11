@@ -32,6 +32,15 @@ The game is original. It does not use the name, characters, maze layouts, art or
 - Sound effects are synthesized in code for: collecting a bit, starting Overcharge, catching a Glitch, losing a life and clearing a level. The on-screen mute button toggles all sound and its setting is remembered between visits.
 - A SETTINGS button sits beside the pause and sound buttons, on the title screen and during play. It opens a Settings panel:
   - **Sound:** a toggle that mirrors the sound button.
+  - **Speed:** Slow, Normal or Fast, with Normal as the default. It is remembered between visits.
+    - Normal is about 80% of the original pace, Fast is the original pace, and Slow is about 60%. The exact multipliers are the builder's call.
+    - Speed changes how much game time passes per real second, so everything slows together: Spark, the Glitches, waves, release times and Overcharge.
+    - The simulation's fixed step and every rule in `./glitch-ai.md` are unchanged.
+    - A change applies when the panel closes.
+  - **Main menu:** ends the current game and returns to the title screen.
+    - While a game is in progress, including a paused one, it first asks for confirmation, with Leave and Stay.
+    - The score of a game left this way is not saved as a high score.
+    - On the title screen the button is hidden.
   - **Debug → AI overlay:** a toggle, off by default, that shows the AI overlay described in `./glitch-ai.md`. Its setting is remembered between visits.
   - Opening the panel during play pauses the game. Closing it with its CLOSE button or Escape leaves the game paused, so the player resumes when ready. *Builder's call.*
 - The look: a deep purple-black background, glowing hot-pink walls, yellow bits, white Overcharge cells and a faint scanline overlay. Spark is a cyan glowing diamond with a dark center. Glitches are drawn as described in `./glitch-ai.md`.
@@ -60,7 +69,7 @@ The game is original. It does not use the name, characters, maze layouts, art or
 
 No external dependencies. No resilience strategy required. Two browser features can be unavailable:
 
-- **`localStorage`** may throw (for example in a privacy mode) or hold data that doesn't parse. The game then plays normally, treats every high score as 0 and mute and the AI overlay as off, and does not crash. Saving fails silently for that session.
+- **`localStorage`** may throw (for example in a privacy mode) or hold data that doesn't parse. The game then plays normally, treats every high score as 0, mute and the AI overlay as off, and speed as Normal, and does not crash. Saving fails silently for that session.
 - **Web Audio** cannot start until the user interacts with the page. The audio context is created or resumed on the first key press, tap or click. If it cannot be created, the game runs silently.
 
 ## Observability
@@ -86,6 +95,9 @@ Values stored in `localStorage` (this is the save format, so keep it compatible)
 | `spark.highScores` | JSON object `{ "easy": number, "medium": number, "hard": number }` |
 | `spark.muted` | `"true"` or `"false"` |
 | `spark.aiOverlay` | `"true"` or `"false"` |
+| `spark.speed` | `"slow"`, `"normal"` or `"fast"`. Anything else reads as `"normal"`. |
+
+High scores are kept per difficulty only. A score set at any speed competes in the same table.
 
 ## Testing Strategy
 
